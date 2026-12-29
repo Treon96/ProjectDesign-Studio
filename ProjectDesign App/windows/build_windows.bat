@@ -22,6 +22,7 @@ echo [SUCCESS] Сборка .exe завершена: windows\dist\ProjectDesignA
 set "ISCC_EXE="
 if exist "%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe" set "ISCC_EXE=%ProgramFiles(x86)%\Inno Setup 6\ISCC.exe"
 if exist "%ProgramFiles%\Inno Setup 6\ISCC.exe" set "ISCC_EXE=%ProgramFiles%\Inno Setup 6\ISCC.exe"
+if exist "%LocalAppData%\Programs\Inno Setup 6\ISCC.exe" set "ISCC_EXE=%LocalAppData%\Programs\Inno Setup 6\ISCC.exe"
 
 if not "%ISCC_EXE%"=="" (
     echo [2/2] Сборка установщика Inno Setup...

@@ -37,7 +37,22 @@ ENV_CANDIDATES = [
 ENV_PATH = next((p for p in ENV_CANDIDATES if p and os.path.isfile(p)), os.path.join(REPO_ROOT, ".env"))
 if os.path.isfile(ENV_PATH):
     load_dotenv(ENV_PATH, override=True)
-from modules.model_cache import resolve_hf_cache_dir  # noqa: E402
+from modules.model_cache import get_cache_dir_info, resolve_hf_cache_dir, set_hf_cache_dir  # noqa: E402
+from modules.model_registry import (  # noqa: E402
+    DOWNLOAD_MANAGER,
+    add_scan_dir,
+    delete_profile,
+    discover_local_models,
+    get_public_catalog,
+    resolve_model_execution_spec,
+    set_active_profile,
+    upsert_profile,
+)
+from modules.external_api_engine import (  # noqa: E402
+    generate_design_variants_via_api,
+    render_view_via_api,
+    test_api_connection,
+)
 resolve_hf_cache_dir()
 
 from modules.ai_architect import (  # noqa: E402
@@ -114,6 +129,7 @@ from backend.schemas import (  # noqa: E402
     CreateCatalogRequest,
     CreateCollageRequest,
     CreateSessionRequest,
+    DownloadPresetRequest,
     EstimateDimensionsRequest,
     EstimateItemSchema,
     ExportPdfRequest,
@@ -125,10 +141,15 @@ from backend.schemas import (  # noqa: E402
     RenderFromLayoutRequest,
     ReorderGalleryRequest,
     SaveLayoutRequest,
+    SaveModelProfileRequest,
     SaveProjectDiskRequest,
+    ScanModelsRequest,
     SeedSaveRequest,
     SelectVariantRequest,
+    SetActiveModelRequest,
+    SetCacheDirRequest,
     StopGenerationRequest,
+    TestModelRequest,
     UpdateCatalogRequest,
     UpdateEstimateRequest,
     UpdateGalleryShotRequest,
@@ -1252,6 +1273,11 @@ def api_health():
         "supported_engines": ["sdxl", "sd15"],
         "styles_count": len(STYLE_DEFINITIONS),
         "room_types": [DEFAULT_ROOM_TYPE] + list(ROOM_FURNITURE_PROMPTS.keys()),
+        "models_summary": {
+            "needs_setup": bool(get_public_catalog().get("needs_setup")),
+            "active_label": resolve_model_execution_spec(engine=DEFAULT_SD_ENGINE).get("label", ""),
+            "cache_dir": get_cache_dir_info().get("cache_dir", ""),
+        },
     }
 
 
@@ -2004,28 +2030,53 @@ def api_generate_variants(sid: str, req: GenerateRequest):
                 )
 
             area = round(eff_w * eff_l, 2)
-            raw_results = generate_design_variants(
-                source_image=active_pils if active_pils else None,
-                styles=req.styles,
-                room_type=req.room_type,
-                area=area,
-                wishes=req.wishes,
-                room_shell_en=room_shell_en,
-                seed=req.seed,
-                geometry_flex=req.geometry_flex,
-                guidance_end=req.guidance_end,
-                steps=req.steps,
-                guidance_scale=req.guidance_scale,
-                mode=req.mode,
-                strength=req.strength,
-                geometry_scale=req.geometry_scale,
-                progress_cb=_on_gen_progress,
-                custom_prompt=req.custom_prompt,
+            exec_spec = resolve_model_execution_spec(
+                profile_id=req.model_profile_id,
+                custom_model_path=req.custom_model_path,
                 engine=norm_eng,
                 sdxl_model=req.sdxl_model,
-                light_type=req.light_type,
-                cancel_check=cancel_check,
             )
+            if exec_spec.get("kind") == "api":
+                raw_results = generate_design_variants_via_api(
+                    source_image=active_pils if active_pils else None,
+                    styles=req.styles,
+                    room_type=req.room_type,
+                    api_cfg=exec_spec["api_config"],
+                    area=area,
+                    wishes=req.wishes,
+                    room_shell_en=room_shell_en,
+                    seed=req.seed,
+                    steps=req.steps,
+                    guidance_scale=req.guidance_scale,
+                    mode=req.mode,
+                    progress_cb=_on_gen_progress,
+                    custom_prompt=req.custom_prompt,
+                    cancel_check=cancel_check,
+                )
+            else:
+                raw_results = generate_design_variants(
+                    source_image=active_pils if active_pils else None,
+                    styles=req.styles,
+                    room_type=req.room_type,
+                    area=area,
+                    wishes=req.wishes,
+                    room_shell_en=room_shell_en,
+                    seed=req.seed,
+                    geometry_flex=req.geometry_flex,
+                    guidance_end=req.guidance_end,
+                    steps=req.steps,
+                    guidance_scale=req.guidance_scale,
+                    mode=req.mode,
+                    strength=req.strength,
+                    geometry_scale=req.geometry_scale,
+                    progress_cb=_on_gen_progress,
+                    custom_prompt=req.custom_prompt,
+                    engine=exec_spec.get("engine") or norm_eng,
+                    sdxl_model=exec_spec.get("sdxl_model") or req.sdxl_model,
+                    custom_model_path=exec_spec.get("custom_model_path"),
+                    light_type=req.light_type,
+                    cancel_check=cancel_check,
+                )
             if cancel_check():
                 raise GenerationCancelledError("Генерация остановлена пользователем")
     except GenerationCancelledError as exc:
@@ -2896,9 +2947,16 @@ def api_render_from_layout(sid: str, req: RenderFromLayoutRequest):
                         is_followup_360=can_seq_inpaint,
                         user_wishes=req.wishes,
                     )
+                    layout_exec_spec = resolve_model_execution_spec(
+                        profile_id=req.model_profile_id,
+                        custom_model_path=req.custom_model_path,
+                        engine=eng,
+                        sdxl_model=req.sdxl_model,
+                    )
+                    is_api_layout = layout_exec_spec.get("kind") == "api"
                     # Строгая 3D-привязка (Warp-Inpaint) для одиночных ракурсов из уже отрендеренной галереи комнаты
                     gallery_warp_sources = []
-                    if (not is_circular) and cons_mode == "warp_3d" and (vc_wdepth is not None) and existing_gallery_shots:
+                    if (not is_api_layout) and (not is_circular) and cons_mode == "warp_3d" and (vc_wdepth is not None) and existing_gallery_shots:
                         ordered_shots = ([active_ref_shot] if active_ref_shot is not None else []) + [
                             s for s in reversed(existing_gallery_shots) if s is not active_ref_shot
                         ]
@@ -2912,7 +2970,7 @@ def api_render_from_layout(sid: str, req: RenderFromLayoutRequest):
                             if len(gallery_warp_sources) >= 3:
                                 break
                     did_gallery_warp = False
-                    if can_seq_inpaint:
+                    if (not is_api_layout) and can_seq_inpaint:
                         warped_rgb, unseen_mask, unseen_ratio = warp_views_to_target_camera(
                             source_views=rendered_for_bake,
                             target_pose=vc.get("camera_pose") or {},
@@ -2934,15 +2992,16 @@ def api_render_from_layout(sid: str, req: RenderFromLayoutRequest):
                                 guidance_end=req.guidance_end,
                                 steps=req.steps,
                                 guidance_scale=req.guidance_scale,
-                                engine=eng,
-                                sdxl_model=req.sdxl_model,
+                                engine=layout_exec_spec.get("engine") or eng,
+                                sdxl_model=layout_exec_spec.get("sdxl_model") or req.sdxl_model,
+                                custom_model_path=layout_exec_spec.get("custom_model_path"),
                                 light_type=req.light_type,
                                 ip_adapter_scale=0.52,
                                 cancel_check=cancel_check,
                             )
                         else:
                             out_img, used_depth, used_lines = warped_rgb, vc["depth"], vc["lines"]
-                    elif gallery_warp_sources:
+                    elif (not is_api_layout) and gallery_warp_sources:
                         warped_rgb, unseen_mask, unseen_ratio = warp_views_to_target_camera(
                             source_views=gallery_warp_sources,
                             target_pose=vc.get("camera_pose") or {},
@@ -2964,39 +3023,58 @@ def api_render_from_layout(sid: str, req: RenderFromLayoutRequest):
                                 guidance_end=req.guidance_end,
                                 steps=req.steps,
                                 guidance_scale=req.guidance_scale,
-                                engine=eng,
-                                sdxl_model=req.sdxl_model,
+                                engine=layout_exec_spec.get("engine") or eng,
+                                sdxl_model=layout_exec_spec.get("sdxl_model") or req.sdxl_model,
+                                custom_model_path=layout_exec_spec.get("custom_model_path"),
                                 light_type=req.light_type,
                                 ip_adapter_scale=0.56,
                                 cancel_check=cancel_check,
                             )
                             did_gallery_warp = True
-                    if not can_seq_inpaint and not did_gallery_warp:
+                    if is_api_layout or (not can_seq_inpaint and not did_gallery_warp):
                         if strict_cons and first_view_img is not None:
                             style_kw = {"style_ref_image": first_view_img, "ip_adapter_scale": 0.32 if not is_xl_eng else 0.50, "strict_style_lock": True}
                         elif strict_cons and design_ref_img is not None:
                             style_kw = {"style_ref_image": design_ref_img, "ip_adapter_scale": 0.28 if not is_xl_eng else 0.46, "strict_style_lock": True}
                         else:
                             style_kw = {}
-                        out_img, used_depth, used_lines = design_room_from_photo(
-                            source_image=vc["preview"],
-                            prompt_en=v_prompt,
-                            negative_en=v_neg,
-                            seed=v_seed,
-                            geometry_flex=req.geometry_flex,
-                            guidance_end=req.guidance_end,
-                            steps=req.steps,
-                            guidance_scale=req.guidance_scale,
-                            soft_depth_map=vc["depth"],
-                            arch_lines_map=vc["lines"],
-                            normal_map=vc["normal"],
-                            engine=eng,
-                            sdxl_model=req.sdxl_model,
-                            light_type=req.light_type,
-                            is_layout_render=True,
-                            cancel_check=cancel_check,
-                            **style_kw,
-                        )
+                        if is_api_layout:
+                            out_img = render_view_via_api(
+                                source_image=vc["preview"],
+                                prompt_en=v_prompt,
+                                negative_en=v_neg,
+                                api_cfg=layout_exec_spec["api_config"],
+                                width=vc["preview"].size[0],
+                                height=vc["preview"].size[1],
+                                steps=req.steps,
+                                guidance_scale=req.guidance_scale,
+                                seed=v_seed,
+                                depth_map=vc["depth"],
+                                lines_map=vc["lines"],
+                                cancel_check=cancel_check,
+                            )
+                            used_depth, used_lines = vc["depth"], vc["lines"]
+                        else:
+                            out_img, used_depth, used_lines = design_room_from_photo(
+                                source_image=vc["preview"],
+                                prompt_en=v_prompt,
+                                negative_en=v_neg,
+                                seed=v_seed,
+                                geometry_flex=req.geometry_flex,
+                                guidance_end=req.guidance_end,
+                                steps=req.steps,
+                                guidance_scale=req.guidance_scale,
+                                soft_depth_map=vc["depth"],
+                                arch_lines_map=vc["lines"],
+                                normal_map=vc["normal"],
+                                engine=layout_exec_spec.get("engine") or eng,
+                                sdxl_model=layout_exec_spec.get("sdxl_model") or req.sdxl_model,
+                                custom_model_path=layout_exec_spec.get("custom_model_path"),
+                                light_type=req.light_type,
+                                is_layout_render=True,
+                                cancel_check=cancel_check,
+                                **style_kw,
+                            )
                     done_layout_jobs += 1
                     if first_view_img is None:
                         first_view_img = out_img
@@ -4777,6 +4855,167 @@ def api_export_info():
     """Возвращает корневую папку сохранения результатов проекта."""
     os.makedirs(DEFAULT_EXPORT_ROOT, exist_ok=True)
     return {"default_root": DEFAULT_EXPORT_ROOT}
+
+
+# ---- Менеджер локальных/кастомных моделей, пресетов загрузки и внешних API ----
+@app.get("/api/models/catalog")
+def api_models_catalog():
+    """Возвращает каталог встроенных, найденных локально и пользовательских моделей (ключи замаскированы)."""
+    return get_public_catalog()
+
+
+@app.post("/api/models/cache-dir")
+def api_models_set_cache_dir(request: Request, req: SetCacheDirRequest):
+    """Меняет целевую папку хранения и загрузки моделей HF_HOME без перезапуска (loopback-only)."""
+    if not _is_loopback_request(request):
+        raise HTTPException(status_code=403, detail="Смена папки моделей доступна только в локальном запуске")
+    try:
+        info = set_hf_cache_dir(req.cache_dir)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "ok", "cache_dir_info": info, "catalog": get_public_catalog()}
+
+
+@app.post("/api/models/scan")
+def api_models_scan(request: Request, req: ScanModelsRequest):
+    """Добавляет папку пользователя в список автопоиска и сканирует её на .safetensors/.ckpt/Diffusers."""
+    if not _is_loopback_request(request):
+        raise HTTPException(status_code=403, detail="Сканирование локальных папок доступно только локально")
+    try:
+        add_scan_dir(req.folder)
+        found = discover_local_models(extra_dirs=[req.folder])
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "ok", "discovered_local": found, "catalog": get_public_catalog()}
+
+
+@app.post("/api/models/profiles")
+def api_models_upsert_profile(req: SaveModelProfileRequest):
+    """Создаёт или обновляет профиль кастомной локальной модели или внешнего API."""
+    try:
+        prof = upsert_profile(req.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"status": "ok", "profile": prof, "catalog": get_public_catalog()}
+
+
+@app.delete("/api/models/profiles/{profile_id}")
+def api_models_delete_profile(profile_id: str):
+    """Удаляет пользовательский профиль модели."""
+    if not delete_profile(profile_id):
+        raise HTTPException(status_code=404, detail="Профиль модели не найден")
+    return {"status": "ok", "catalog": get_public_catalog()}
+
+
+@app.post("/api/models/active")
+def api_models_set_active(req: SetActiveModelRequest):
+    """Выбирает активный профиль модели (пустая строка — встроенный SD 1.5 по умолчанию)."""
+    try:
+        active_id = set_active_profile(req.profile_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    return {"status": "ok", "active_profile_id": active_id, "catalog": get_public_catalog()}
+
+
+@app.post("/api/models/test")
+def api_models_test(req: TestModelRequest):
+    """Проверяет доступность локального файла/папки/repo_id или внешнего HTTP API."""
+    if req.kind == "local":
+        mp = str(req.model_path or "").strip()
+        if not mp:
+            raise HTTPException(status_code=400, detail="Укажите путь к модели или Hugging Face repo_id")
+        if os.path.isfile(mp) and mp.lower().endswith((".safetensors", ".ckpt")):
+            mb = round(os.path.getsize(mp) / (1024.0 ** 2), 1)
+            return {"ok": True, "message": f"Файл модели найден ({mb} МБ)"}
+        if os.path.isdir(mp) and os.path.isfile(os.path.join(mp, "model_index.json")):
+            return {"ok": True, "message": "Папка Diffusers валидна (найден model_index.json)"}
+        if "/" in mp and not os.path.exists(mp):
+            return {"ok": True, "message": f"Похоже на Hugging Face repo_id: {mp} (скачается при первом запуске)"}
+        return {"ok": False, "message": "Путь не найден или не является .safetensors / .ckpt / Diffusers-папкой"}
+
+    exec_spec = resolve_model_execution_spec(
+        profile_id=req.profile_id,
+        api_override={
+            "provider": req.provider,
+            "base_url": req.base_url,
+            "model_name": req.model_name,
+            "api_key": req.api_key or "",
+        },
+    )
+    if not exec_spec["api_config"].get("api_key") and req.profile_id:
+        stored_spec = resolve_model_execution_spec(profile_id=req.profile_id)
+        if stored_spec.get("kind") == "api":
+            exec_spec["api_config"]["api_key"] = stored_spec["api_config"].get("api_key", "")
+    return test_api_connection(exec_spec["api_config"])
+
+
+@app.post("/api/models/download-preset")
+def api_models_download_preset(request: Request, req: DownloadPresetRequest):
+    """Запускает фоновую загрузку заготовленного набора моделей в текущий HF_HOME."""
+    if not _is_loopback_request(request):
+        raise HTTPException(status_code=403, detail="Загрузка весов на ПК доступна только в локальном запуске")
+    try:
+        st = DOWNLOAD_MANAGER.start_download(req.preset_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc))
+    return {"status": "ok", "download_status": st}
+
+
+@app.get("/api/models/download-status")
+def api_models_download_status():
+    """Возвращает прогресс загрузки набора моделей и актуальные статусы пресетов."""
+    return {
+        "download_status": DOWNLOAD_MANAGER.get_status(),
+        "catalog": get_public_catalog(),
+    }
+
+
+@app.post("/api/models/download-cancel")
+def api_models_download_cancel():
+    """Останавливает текущую загрузку моделей."""
+    return {"status": "ok", "download_status": DOWNLOAD_MANAGER.cancel()}
+
+
+@app.post("/api/pick-model-file")
+def api_pick_model_file(request: Request):
+    """Открывает системный диалог выбора .safetensors/.ckpt файла (loopback-only)."""
+    if not _is_loopback_request(request):
+        raise HTTPException(status_code=403, detail="Выбор файла доступен только в локальном запуске")
+    init_dir = get_cache_dir_info().get("cache_dir", DEFAULT_EXPORT_ROOT)
+    try:
+        if getattr(sys, "frozen", False):
+            import tkinter as tk
+            from tkinter import filedialog
+
+            root = tk.Tk()
+            root.withdraw()
+            root.attributes("-topmost", True)
+            try:
+                picked = filedialog.askopenfilename(
+                    initialdir=init_dir,
+                    title="Выберите файл модели (.safetensors / .ckpt)",
+                    filetypes=[("Model Weights", "*.safetensors *.ckpt"), ("All files", "*.*")],
+                ) or ""
+            finally:
+                root.destroy()
+            picked = picked.strip()
+        else:
+            script = (
+                "import tkinter as tk; from tkinter import filedialog; "
+                "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
+                f"p = filedialog.askopenfilename(initialdir={init_dir!r}, title='Выберите файл модели', "
+                "filetypes=[('Model Weights', '*.safetensors *.ckpt'), ('All files', '*.*')]); "
+                "print(p or ''); r.destroy()"
+            )
+            proc = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120)
+            picked = (proc.stdout or "").strip()
+        if not picked:
+            return {"cancelled": True, "path": ""}
+        return {"cancelled": False, "path": os.path.abspath(picked)}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Не удалось открыть диалог файла: {exc}")
 
 
 @app.post("/api/pick-folder")

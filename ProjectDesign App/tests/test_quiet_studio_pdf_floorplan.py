@@ -453,6 +453,7 @@ def test_desktop_launcher_quickedit_safe_log_and_pythonw(tmp_path):
 
 def test_portable_hf_cache_dir_fallback(monkeypatch, tmp_path):
     from modules import model_cache
+    monkeypatch.setenv("PROJECTDESIGN_MODEL_CONFIG", str(tmp_path / "model_profiles.json"))
 
     # 1. Явная переменная HF_HOME имеет приоритет
     custom_dir = tmp_path / "custom_hf"
@@ -473,5 +474,5 @@ def test_portable_hf_cache_dir_fallback(monkeypatch, tmp_path):
 
     # 3. Если HF_HOME не задана, а D:\AI_Models\huggingface существует -> переиспользуется он
     monkeypatch.delenv("HF_HOME", raising=False)
-    monkeypatch.setattr(model_cache.os.path, "isdir", lambda p: p == model_cache.LEGACY_HF_CACHE_DIR)
+    monkeypatch.setattr(model_cache.os.path, "isdir", lambda p: True if p == model_cache.LEGACY_HF_CACHE_DIR else orig_isdir(p))
     assert model_cache.resolve_hf_cache_dir() == model_cache.LEGACY_HF_CACHE_DIR

@@ -69,19 +69,39 @@ SDXL_TURBO_LORA_REPO = "ByteDance/SDXL-Lightning"
 SDXL_TURBO_LORA_FILE = "sdxl_lightning_8step_lora.safetensors"
 
 
+SD15_BASE_MODEL = os.getenv("PROJECTDESIGN_SD15_MODEL", "emilianJR/epiCRealism")
+
+
+def _is_single_weight_file(ref: str | None) -> bool:
+    raw = str(ref or "").strip()
+    return bool(raw and os.path.isfile(raw) and raw.lower().endswith((".safetensors", ".ckpt")))
+
+
+def resolve_sd15_model_id(name: str | None = None) -> str:
+    """Преобразует пустое значение, путь к .safetensors/.ckpt, локальную папку или HF repo_id в ссылку SD 1.5."""
+    raw = str(name or "").strip()
+    if not raw or raw.lower() in ("default", "epicrealism", "sd15"):
+        return SD15_BASE_MODEL
+    if os.path.exists(raw) or "/" in raw or "\\" in raw:
+        return raw
+    return SD15_BASE_MODEL
+
+
 def resolve_sdxl_model_id(name: str | None = None) -> str:
-    """Преобразует короткий ключ ('realvis' / 'juggernaut') или HF repo_id в путь к модели SDXL."""
+    """Преобразует ключ ('realvis' / 'juggernaut'), путь к .safetensors/.ckpt, локальную папку или HF repo_id в модель SDXL."""
     raw = str(name or "").strip()
     if not raw:
         return SDXL_BASE_MODEL
+    if os.path.exists(raw):
+        return raw
     low = raw.lower()
     if low in SDXL_MODEL_CHOICES:
         return SDXL_MODEL_CHOICES[low]
-    if "juggernaut" in low:
+    if "juggernaut" in low and "/" not in raw and "\\" not in raw:
         return SDXL_MODEL_CHOICES["juggernaut"]
-    if "realvis" in low:
+    if "realvis" in low and "/" not in raw and "\\" not in raw:
         return SDXL_MODEL_CHOICES["realvis"]
-    if "/" in raw:
+    if "/" in raw or "\\" in raw:
         return raw
     return SDXL_BASE_MODEL
 
@@ -117,6 +137,7 @@ _PIPELINE_CACHE = {
     "sd15_ip_adapter_failed": False,
     "sdxl_turbo_fused": False,
     "sdxl_loaded_model": None,
+    "sd15_loaded_model": None,
     "sdxl_force_seq": False,
     "mode": None,
 }
@@ -291,6 +312,7 @@ def unload_sd_pipelines(target: str | None = None, include_aux: bool = False) ->
     if target in (None, "sd15"):
         _PIPELINE_CACHE["sd15_ip_adapter_loaded"] = False
         _PIPELINE_CACHE["sd15_ip_adapter_failed"] = False
+        _PIPELINE_CACHE["sd15_loaded_model"] = None
     if target in (None, "sdxl", "sdxl_turbo"):
         _PIPELINE_CACHE["sdxl_offload_ready"] = False
         _PIPELINE_CACHE["sdxl_ip_adapter_loaded"] = False
@@ -881,11 +903,51 @@ def _activate_sdxl_offload(pipe, force_sequential: bool = False) -> None:
             _PIPELINE_CACHE["_hooked_pipe"] = pipe
 
 
-def _load_sd15_pipelines():
-    """Собирает SD 1.5 пайплайны (epiCRealism + ControlNet Depth/Canny) на общих весах."""
+def _load_base_components_from_single_file(path: str, is_sdxl: bool, torch_dtype):
+    """Загружает базовые веса из локального .safetensors/.ckpt файла для последующей сборки ControlNet-пайплайна."""
+    from diffusers import StableDiffusionPipeline, StableDiffusionXLPipeline
+
+    if is_sdxl:
+        base_pipe = StableDiffusionXLPipeline.from_single_file(
+            path,
+            torch_dtype=torch_dtype,
+            use_safetensors=path.lower().endswith(".safetensors"),
+            local_files_only=True,
+        )
+        return (
+            base_pipe.unet,
+            base_pipe.text_encoder,
+            base_pipe.tokenizer,
+            base_pipe.text_encoder_2,
+            base_pipe.tokenizer_2,
+            base_pipe.vae,
+        )
+    base_pipe = StableDiffusionPipeline.from_single_file(
+        path,
+        torch_dtype=torch_dtype,
+        use_safetensors=path.lower().endswith(".safetensors"),
+        local_files_only=True,
+        safety_checker=None,
+        requires_safety_checker=False,
+    )
+    return (
+        base_pipe.unet,
+        base_pipe.text_encoder,
+        base_pipe.tokenizer,
+        None,
+        None,
+        base_pipe.vae,
+    )
+
+
+def _load_sd15_pipelines(sd15_model: str | None = None):
+    """Собирает SD 1.5 пайплайны (epiCRealism или пользовательский чекпоинт + ControlNet Depth/Canny) на общих весах."""
     cache = _PIPELINE_CACHE
+    model_id = resolve_sd15_model_id(sd15_model)
     if cache.get("active_engine") in ("sdxl", "sdxl_turbo") or cache.get("sdxl_design_cn") is not None:
         unload_sd_pipelines("sdxl")
+    if cache.get("img2img_cn") is not None and cache.get("sd15_loaded_model") not in (None, model_id):
+        unload_sd_pipelines("sd15")
     try:
         from modules.vggt_reconstructor import unload_vggt
         from modules.object_3d_gen import unload_triposr
@@ -925,20 +987,38 @@ def _load_sd15_pipelines():
     img2img_pipe = cache.get("img2img_cn")
     if img2img_pipe is None:
         vae = AutoencoderKL.from_pretrained("stabilityai/sd-vae-ft-mse", torch_dtype=torch.float16, **_local_kw("stabilityai/sd-vae-ft-mse"))
-        img2img_pipe = StableDiffusionControlNetImg2ImgPipeline.from_pretrained(
-            "emilianJR/epiCRealism",
-            controlnet=controlnets,
-            vae=vae,
-            torch_dtype=torch.float16,
-            safety_checker=None,
-            requires_safety_checker=False,
-            **_local_kw("emilianJR/epiCRealism"),
-        )
+        if _is_single_weight_file(model_id):
+            unet, text_enc, tok, _, _, _ = _load_base_components_from_single_file(model_id, is_sdxl=False, torch_dtype=torch.float16)
+            img2img_pipe = StableDiffusionControlNetImg2ImgPipeline(
+                vae=vae,
+                text_encoder=text_enc,
+                tokenizer=tok,
+                unet=unet,
+                controlnet=controlnets,
+                scheduler=DPMSolverMultistepScheduler.from_pretrained(
+                    SD15_BASE_MODEL, subfolder="scheduler", **_local_kw(SD15_BASE_MODEL)
+                ),
+                safety_checker=None,
+                feature_extractor=None,
+                requires_safety_checker=False,
+            )
+        else:
+            fp_kw = {"local_files_only": True} if os.path.isdir(model_id) else _local_kw(model_id)
+            img2img_pipe = StableDiffusionControlNetImg2ImgPipeline.from_pretrained(
+                model_id,
+                controlnet=controlnets,
+                vae=vae,
+                torch_dtype=torch.float16,
+                safety_checker=None,
+                requires_safety_checker=False,
+                **fp_kw,
+            )
         img2img_pipe.scheduler = DPMSolverMultistepScheduler.from_config(
             img2img_pipe.scheduler.config,
             use_karras_sigmas=True,
         )
         cache["img2img_cn"] = img2img_pipe
+        cache["sd15_loaded_model"] = model_id
 
     _apply_mem_saving(img2img_pipe)
     if os.environ.get("TQDM_DISABLE") == "1" and hasattr(img2img_pipe, "set_progress_bar_config"):
@@ -1086,16 +1166,34 @@ def _load_sdxl_pipelines(turbo: bool = False, sdxl_model: str | None = None):
     design_pipe = cache.get("sdxl_design_cn")
     if design_pipe is None:
         vae = AutoencoderKL.from_pretrained(SDXL_VAE_MODEL, torch_dtype=torch.float16, **_local_kw(SDXL_VAE_MODEL))
-        design_pipe = StableDiffusionXLControlNetUnionPipeline.from_pretrained(
-            model_id,
-            controlnet=cn_union,
-            vae=vae,
-            torch_dtype=torch.float16,
-            variant="fp16",
-            use_safetensors=True,
-            add_watermarker=False,
-            **_local_kw(model_id),
-        )
+        if _is_single_weight_file(model_id):
+            unet, te1, tok1, te2, tok2, _ = _load_base_components_from_single_file(model_id, is_sdxl=True, torch_dtype=torch.float16)
+            design_pipe = StableDiffusionXLControlNetUnionPipeline(
+                vae=vae,
+                text_encoder=te1,
+                text_encoder_2=te2,
+                tokenizer=tok1,
+                tokenizer_2=tok2,
+                unet=unet,
+                controlnet=cn_union,
+                scheduler=DPMSolverMultistepScheduler.from_config(
+                    {"beta_start": 0.00085, "beta_end": 0.012, "beta_schedule": "scaled_linear", "num_train_timesteps": 1000},
+                    use_karras_sigmas=True,
+                ),
+                add_watermarker=False,
+            )
+        else:
+            xl_kw = {"local_files_only": True} if os.path.isdir(model_id) else _local_kw(model_id)
+            design_pipe = StableDiffusionXLControlNetUnionPipeline.from_pretrained(
+                model_id,
+                controlnet=cn_union,
+                vae=vae,
+                torch_dtype=torch.float16,
+                variant="fp16",
+                use_safetensors=True,
+                add_watermarker=False,
+                **xl_kw,
+            )
         if turbo:
             try:
                 from huggingface_hub import hf_hub_download
@@ -1213,62 +1311,76 @@ def _load_sdxl_pipelines(turbo: bool = False, sdxl_model: str | None = None):
     return img2img_pipe, txt2img_pipe
 
 
-def _load_pipelines(engine: str = DEFAULT_SD_ENGINE, sdxl_model: str | None = None):
+def _load_pipelines(engine: str = DEFAULT_SD_ENGINE, sdxl_model: str | None = None, custom_model_path: str | None = None):
     """Загружает стек пайплайнов выбранного движка ('sdxl', 'sdxl_turbo' или 'sd15') и возвращает (img2img_cn, txt2img)."""
     eng = normalize_engine_name(engine)
     if eng == "sd15":
-        return _load_sd15_pipelines()
-    return _load_sdxl_pipelines(turbo=(eng == "sdxl_turbo"), sdxl_model=sdxl_model)
+        return _load_sd15_pipelines(sd15_model=custom_model_path)
+    return _load_sdxl_pipelines(turbo=(eng == "sdxl_turbo"), sdxl_model=custom_model_path or sdxl_model)
 
 
-def _load_design_pipeline(engine: str = DEFAULT_SD_ENGINE, sdxl_model: str | None = None):
+def _load_design_pipeline(engine: str = DEFAULT_SD_ENGINE, sdxl_model: str | None = None, custom_model_path: str | None = None):
     """Возвращает Txt2Img ControlNet пайплайн для выбранного движка ('sdxl', 'sdxl_turbo' или 'sd15')."""
     eng = normalize_engine_name(engine)
     if eng == "sd15":
-        if _PIPELINE_CACHE["design_cn"] is None or _PIPELINE_CACHE.get("active_engine") != "sd15":
-            _load_pipelines("sd15")
+        want_sd15 = resolve_sd15_model_id(custom_model_path)
+        if (
+            _PIPELINE_CACHE["design_cn"] is None
+            or _PIPELINE_CACHE.get("active_engine") != "sd15"
+            or _PIPELINE_CACHE.get("sd15_loaded_model") not in (None, want_sd15)
+        ):
+            _load_pipelines("sd15", custom_model_path=custom_model_path)
         return _PIPELINE_CACHE["design_cn"]
     want_turbo = eng == "sdxl_turbo"
-    want_model = resolve_sdxl_model_id(sdxl_model)
+    want_model = resolve_sdxl_model_id(custom_model_path or sdxl_model)
     if (
         _PIPELINE_CACHE["sdxl_design_cn"] is None
         or _PIPELINE_CACHE.get("active_engine") not in ("sdxl", "sdxl_turbo")
         or bool(_PIPELINE_CACHE.get("sdxl_turbo_fused")) != want_turbo
         or _PIPELINE_CACHE.get("sdxl_loaded_model") != want_model
     ):
-        _load_pipelines(eng, sdxl_model=sdxl_model)
+        _load_pipelines(eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     return _PIPELINE_CACHE["sdxl_design_cn"]
 
 
-def _load_inpaint_pipeline(engine: str = DEFAULT_SD_ENGINE, sdxl_model: str | None = None):
+def _load_inpaint_pipeline(engine: str = DEFAULT_SD_ENGINE, sdxl_model: str | None = None, custom_model_path: str | None = None):
     """Возвращает ControlNet Inpaint пайплайн для выбранного движка ('sdxl', 'sdxl_turbo' или 'sd15')."""
     eng = normalize_engine_name(engine)
     if eng == "sd15":
-        if _PIPELINE_CACHE["inpaint_cn"] is None or _PIPELINE_CACHE.get("active_engine") != "sd15":
-            _load_pipelines("sd15")
+        want_sd15 = resolve_sd15_model_id(custom_model_path)
+        if (
+            _PIPELINE_CACHE["inpaint_cn"] is None
+            or _PIPELINE_CACHE.get("active_engine") != "sd15"
+            or _PIPELINE_CACHE.get("sd15_loaded_model") not in (None, want_sd15)
+        ):
+            _load_pipelines("sd15", custom_model_path=custom_model_path)
         return _PIPELINE_CACHE["inpaint_cn"]
     want_turbo = eng == "sdxl_turbo"
-    want_model = resolve_sdxl_model_id(sdxl_model)
+    want_model = resolve_sdxl_model_id(custom_model_path or sdxl_model)
     if (
         _PIPELINE_CACHE["sdxl_inpaint_cn"] is None
         or _PIPELINE_CACHE.get("active_engine") not in ("sdxl", "sdxl_turbo")
         or bool(_PIPELINE_CACHE.get("sdxl_turbo_fused")) != want_turbo
         or _PIPELINE_CACHE.get("sdxl_loaded_model") != want_model
     ):
-        _load_pipelines(eng, sdxl_model=sdxl_model)
+        _load_pipelines(eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     return _PIPELINE_CACHE["sdxl_inpaint_cn"]
 
 
-def _invoke_loader(loader_fn, engine: str, sdxl_model: str | None = None):
-    """Безопасно вызывает реальный loader(engine, sdxl_model), loader(engine) или тестовый zero-arg mock."""
+def _invoke_loader(loader_fn, engine: str, sdxl_model: str | None = None, custom_model_path: str | None = None):
+    """Безопасно вызывает реальный loader(engine, sdxl_model, custom_model_path), loader(engine) или тестовый mock."""
     try:
         sig = inspect.signature(loader_fn)
         params = [p for p in sig.parameters.values() if p.kind != inspect.Parameter.VAR_KEYWORD]
+        p_names = {p.name for p in params}
         if len(params) == 0:
             return loader_fn()
-        if len(params) >= 2 and sdxl_model is not None:
-            return loader_fn(engine, sdxl_model=sdxl_model)
-        return loader_fn(engine)
+        kw = {}
+        if "sdxl_model" in p_names and sdxl_model is not None:
+            kw["sdxl_model"] = sdxl_model
+        if "custom_model_path" in p_names and custom_model_path is not None:
+            kw["custom_model_path"] = custom_model_path
+        return loader_fn(engine, **kw)
     except TypeError:
         try:
             return loader_fn(engine)
@@ -1403,6 +1515,7 @@ def design_room_from_photo(
     normal_map: Image.Image | None = None,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     light_type: str = "",
     is_layout_render: bool = False,
     style_ref_image: Image.Image | None = None,
@@ -1438,7 +1551,7 @@ def design_room_from_photo(
         arch_lines_map = arch_lines_map.convert("RGB").resize((w, h), Image.Resampling.BILINEAR)
 
     _check_cancelled(cancel_check)
-    design_pipe = _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model)
+    design_pipe = _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(design_pipe, eng)
 
     if is_layout_render:
@@ -1591,6 +1704,7 @@ def generate_design_variants(
     custom_prompt: str = "",
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     light_type: str = "",
     cancel_check=None,
 ) -> list[dict]:
@@ -1640,9 +1754,9 @@ def generate_design_variants(
             if progress_cb is not None:
                 progress_cb(0, total_jobs, "Загрузка SDXL + IP-Adapter...")
             if mode == "full_design":
-                _pre_pipe = _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model)
+                _pre_pipe = _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
             else:
-                _pre_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model)
+                _pre_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
             if _pre_pipe is not None and hasattr(_pre_pipe, "load_ip_adapter"):
                 _ensure_sdxl_ip_adapter(_pre_pipe)
         except Exception:
@@ -1670,9 +1784,9 @@ def generate_design_variants(
                 # Сразу загружаем пайплайн, чтобы статус «Загрузка ... в GPU...» не перезатёрся мгновенно
                 try:
                     if mode == "full_design":
-                        _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model)
+                        _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
                     else:
-                        _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model)
+                        _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
                 except Exception:
                     pass
             first_ref_img = None
@@ -1713,6 +1827,7 @@ def generate_design_variants(
                         arch_lines_map=map_b,
                         engine=eng,
                         sdxl_model=sdxl_model,
+                        custom_model_path=custom_model_path,
                         light_type=light_type,
                         max_side_override=target_max if is_xl_eng else None,
                         step_cb=_mk_step_cb(),
@@ -1748,6 +1863,7 @@ def generate_design_variants(
                         precomputed_maps=(map_a, map_b),
                         engine=eng,
                         sdxl_model=sdxl_model,
+                        custom_model_path=custom_model_path,
                         light_type=light_type,
                         max_side_override=target_max if is_xl_eng else None,
                         step_cb=_mk_step_cb(),
@@ -1787,6 +1903,7 @@ def generate_design_variants(
                 steps=steps,
                 guidance_scale=guidance_scale,
                 engine=eng,
+                custom_model_path=custom_model_path,
                 light_type=light_type,
                 cancel_check=cancel_check,
             )
@@ -1835,6 +1952,7 @@ def redesign_room_local(
     precomputed_maps=None,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     light_type: str = "",
     style_ref_image: Image.Image | None = None,
     ip_adapter_scale: float = 0.45,
@@ -1862,7 +1980,7 @@ def redesign_room_local(
     else:
         depth_map, canny_map = _compute_geometry_maps(prepared_img)
 
-    img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model)
+    img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(img2img_pipe, eng)
 
     if is_sdxl:
@@ -1939,6 +2057,7 @@ def generate_interior_txt2img_local(
     steps: int = 25,
     guidance_scale: float = 7.5,
     engine: str = DEFAULT_SD_ENGINE,
+    custom_model_path: str | None = None,
     light_type: str = "",
     cancel_check=None,
 ) -> Image.Image:
@@ -1946,7 +2065,7 @@ def generate_interior_txt2img_local(
     _check_cancelled(cancel_check)
     import math
     eng = normalize_engine_name(engine)
-    _, txt2img_pipe = _invoke_loader(_load_pipelines, eng)
+    _, txt2img_pipe = _invoke_loader(_load_pipelines, eng, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(txt2img_pipe, eng)
 
     if is_sdxl:
@@ -2168,6 +2287,7 @@ def regenerate_object_in_view(
     is_exterior: bool = False,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     light_type: str = "",
     cancel_check=None,
 ) -> tuple[Image.Image, Image.Image]:
@@ -2211,7 +2331,7 @@ def regenerate_object_in_view(
         d_np[mask_bin] = 0
         depth_ctrl = Image.fromarray(d_np)
 
-    inpaint_pipe = _invoke_loader(_load_inpaint_pipeline, eng, sdxl_model=sdxl_model)
+    inpaint_pipe = _invoke_loader(_load_inpaint_pipeline, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(inpaint_pipe, eng)
 
     if is_sdxl:
@@ -2351,6 +2471,7 @@ def inpaint_consistent_layout_view(
     guidance_scale: float = 7.5,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     light_type: str = "",
     ip_adapter_scale: float = 0.52,
     cancel_check=None,
@@ -2389,7 +2510,7 @@ def inpaint_consistent_layout_view(
     else:
         arch_lines_map = arch_lines_map.convert("RGB").resize((w, h), Image.Resampling.BILINEAR)
 
-    inpaint_pipe = _invoke_loader(_load_inpaint_pipeline, eng, sdxl_model=sdxl_model)
+    inpaint_pipe = _invoke_loader(_load_inpaint_pipeline, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(inpaint_pipe, eng)
 
     depth_scale = round(min(0.90, max(0.65, float(geometry_flex) * 1.22)), 2)
@@ -2606,6 +2727,7 @@ def generate_equirectangular_360_panorama(
     guidance_scale: float = 7.5,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     light_type: str = "",
     style_ref_image: Image.Image | None = None,
     ip_adapter_scale: float = 0.52,
@@ -2635,7 +2757,7 @@ def generate_equirectangular_360_panorama(
     pano_neg = ", ".join(neg_chunks[-24:])
 
     _check_cancelled(cancel_check)
-    design_pipe = _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model)
+    design_pipe = _invoke_loader(_load_design_pipeline, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(design_pipe, eng)
 
     if is_sdxl:
@@ -2732,7 +2854,7 @@ def generate_equirectangular_360_panorama(
             hires_depth_np = np.asarray(hires_depth_pil, dtype=np.uint8)
             hires_edges_np = np.asarray(hires_edges_pil, dtype=np.uint8)
 
-            img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model)
+            img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
             if (
                 not is_sdxl
                 and not _has_torch_sdpa()
@@ -2938,6 +3060,7 @@ def upscale_render_hires_tiled(
     seed: int = 42,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     soft_depth_map: Image.Image | None = None,
     arch_lines_map: Image.Image | None = None,
     light_type: str = "",
@@ -2974,7 +3097,7 @@ def upscale_render_hires_tiled(
     except Exception:
         pass
 
-    img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model)
+    img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(img2img_pipe, eng)
     if hasattr(img2img_pipe, "vae") and hasattr(img2img_pipe.vae, "enable_tiling"):
         try:
@@ -3098,6 +3221,7 @@ def upscale_panorama_360_tiled(
     seed: int = 42,
     engine: str = DEFAULT_SD_ENGINE,
     sdxl_model: str | None = None,
+    custom_model_path: str | None = None,
     eq_depth: Image.Image | None = None,
     eq_edges: Image.Image | None = None,
     light_type: str = "",
@@ -3144,7 +3268,7 @@ def upscale_panorama_360_tiled(
     except Exception:
         pass
 
-    img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model)
+    img2img_pipe, _ = _invoke_loader(_load_pipelines, eng, sdxl_model=sdxl_model, custom_model_path=custom_model_path)
     is_sdxl = _is_sdxl_pipe_obj(img2img_pipe, eng)
     if hasattr(img2img_pipe, "vae") and hasattr(img2img_pipe.vae, "enable_tiling"):
         try:

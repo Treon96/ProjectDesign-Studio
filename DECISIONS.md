@@ -316,3 +316,24 @@
   - Windows PE-ресурс (`windows/version_info.txt` → `ProjectDesignApp.exe`) и метаданные `installer.iss` (`ProjectDesignApp_Setup.exe`).
   - Корневые файлы `LICENSE` (MIT + дисклеймер сторонних весов), `AUTHORS.md`, `NOTICE`, `CITATION.cff` (CFF 1.2.0).
   - SSH Ed25519 подпись коммита и тега `v2.1.0`, файл `SHA256SUMS.txt` в релизе GitHub (`Treon96/ProjectDesign-Studio`, Private).
+
+## 23. Менеджер локальных/кастомных моделей, изменяемая папка HF_HOME и внешние API (v2.2.0) — 2026-12-29
+
+- **Изменяемая целевая папка моделей (`modules/model_cache.py`):**
+  - Добавлены `resolve_model_config_path()`, `set_hf_cache_dir(new_dir)` (проверка записи, атомарное сохранение `cache_dir`, живое обновление `os.environ["HF_HOME"]`, `HUGGINGFACE_HUB_CACHE`, `huggingface_hub.constants` и `CACHE_DIR` уже загруженных модулей) и `get_cache_dir_info()` (путь, `hub_dir`, свободные/общие ГБ).
+  - Приоритет: сохранённый пользователем `cache_dir` (когда `HF_HOME` не переопределён внешним окружением) → явный `HF_HOME` → существующий `D:\AI_Models\huggingface` → `%LOCALAPPDATA%\ProjectDesignApp\models_cache`.
+- **Реестр, автопоиск, пресеты и профили (`modules/model_registry.py`):**
+  - `DOWNLOAD_PRESETS`: `sd15_core` (~7.5 ГБ, рекомендуемый), `editor_aux` (~1.2 ГБ, Big-LaMa + OWL-ViT), `sdxl_pro` (~12 ГБ, экспериментальный). Фоновый `ModelDownloadManager` явно передаёт `cache_dir=hub_dir` и поддерживает отмену.
+  - `discover_local_models()` сканирует `HF_HOME/hub/models--*` (исключая вспомогательные репозитории ControlNet/VAE/IP-Adapter/OWL-ViT/Depth) и пользовательские `scan_dirs` (глубина ≤ 2) на Diffusers-папки и `.safetensors`/`.ckpt` ≥ 50 МБ.
+  - Пользовательские профили (`local` и `api`) хранятся локально в `model_profiles.json` (вне Git); при обновлении с пустым `api_key` прежний ключ сохраняется, во все публичные ответы отдаётся только `api_key_masked` и `has_api_key`.
+- **Внешние HTTP API (`modules/external_api_engine.py`):**
+  - Реализованы адаптеры `openai_compatible`, `fal`, `replicate`, `a1111` (Automatic1111 / Forge), `custom_http` с санитизацией ошибок (`_sanitize_error`), проверкой URL, `test_api_connection`, `render_view_via_api` и `generate_design_variants_via_api` (с поддержкой `progress_cb` и `cancel_check`).
+  - В `ProjectDesign App/backend/main.py` импортированы все 6 новых Pydantic-схем (`SetCacheDirRequest`, `ScanModelsRequest`, `SaveModelProfileRequest`, `SetActiveModelRequest`, `TestModelRequest`, `DownloadPresetRequest`), а `resolve_model_execution_spec` в `api_render_from_layout` поднят выше веток `can_seq_inpaint`/`gallery_warp_sources`, чтобы API-профили никогда не уходили в локальный GPU `inpaint_consistent_layout_view`.
+- **Свои локальные веса (`modules/local_render_engine.py`):**
+  - Добавлена поддержка `.safetensors`/`.ckpt` через `from_single_file`, папок Diffusers и `repo_id` для SD 1.5 и SDXL; параметр `custom_model_path` проброшен во все функции генерации, inpaint и тайлового апскейла (`inpaint_consistent_layout_view`, `upscale_render_hires_tiled`, `upscale_panorama_360_tiled`).
+- **UI и мастер запуска (`frontend/{index.html,styles.css,app.js}`):**
+  - Добавлены кнопки `Модели / API` (заголовок, сайдбар, док `3D-студия`) и модальное окно `#model-manager-modal` с баром `HF_HOME`, 3 вкладками (`Заготовленные и на диске`, `Свой файл / Hugging Face`, `Внешний API`), прогресс-баром загрузки и автопоказом мастера только при `needs_setup=True`.
+- **Сборка и публикация:** `ProjectDesignApp.spec` дополнен `modules.model_registry` и `modules.external_api_engine` в `hiddenimports`; пересборка `.exe`/`Setup.exe`/`APK` и обновление релиза GitHub отложены до подтверждения пользователя после локальной проверки.
+- **Дополнение 2026-12-29 (неполный кэш и медленные GPU-тесты):**
+  - В `modules/model_registry.py` добавлен `_has_model_weights()` (проверяет наличие непустых `.safetensors`/`.bin`/`.pt`/`.ckpt`): пустые/недокачанные репозитории HF (`Juggernaut-XL-v9` `0.0 МБ`) получают `cached: False, incomplete: True`, сортируются в конец списка и не подавляют мастер первичного запуска (`needs_setup`). В `frontend/app.js` отображается янтарная метка `Неполный кэш (нет весов)` и кнопка `Докачать / выбрать`.
+  - Прогнаны **все 6 реальных GPU slow-тестов** (`TQDM_DISABLE=1`, `-o addopts=""`): `tests/test_render.py` (`5 passed` за `542.68s`: SD 1.5 txt2img, мультиракурсный SD 1.5, 360° Z-warp + ControlNet Inpaint + UV-запекание, SDXL design/inpaint, OWL-ViT на реальном фото) и `ProjectDesign App/tests/` (`1 passed` за `149.47s`: `test_slow_api_render_from_layout_360_real_sd15`).

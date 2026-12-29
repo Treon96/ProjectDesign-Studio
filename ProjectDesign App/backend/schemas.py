@@ -68,6 +68,8 @@ class GenerateRequest(BaseModel):
     use_detector: bool = Field(default=True)
     engine: str = Field(default="sd15")
     sdxl_model: str = Field(default="realvis")
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
 
 
 class SelectVariantRequest(BaseModel):
@@ -101,6 +103,8 @@ class RegenerateObjectRequest(BaseModel):
     engine: str = Field(default="sd15")
     action: str = Field(default="regenerate")  # regenerate | erase
     scene_source: str = Field(default="auto")  # auto | photo | layout
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
 
 
 class FurnitureItemSchema(BaseModel):
@@ -176,6 +180,8 @@ class RenderFromLayoutRequest(BaseModel):
     use_detector: bool = Field(default=True)
     engine: str = Field(default="sd15")
     sdxl_model: str = Field(default="realvis")
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
     consistency_mode: str = Field(default="style")  # style | warp_3d
     capture_preview_b64: Optional[str] = None
     capture_depth_b64: Optional[str] = None
@@ -205,6 +211,8 @@ class Render360PanoramaRequest(BaseModel):
     guidance_scale: float = Field(default=7.5, ge=1.0, le=20.0)
     engine: str = Field(default="sd15")
     sdxl_model: str = Field(default="realvis")
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
     cubemap_preview_b64: Optional[dict[str, str]] = None
     cubemap_world_depth_b64: Optional[dict[str, str]] = None
 
@@ -214,6 +222,8 @@ class GalleryUpscaleRequest(BaseModel):
     catalog_id: Optional[str] = None
     engine: str = Field(default="sd15")
     sdxl_model: str = Field(default="realvis")
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
     scale: float = Field(default=1.5, ge=1.15, le=2.0)
 
 
@@ -222,6 +232,8 @@ class CatalogUpscaleAllRequest(BaseModel):
     catalog_id: Optional[str] = None
     engine: str = Field(default="sd15")
     sdxl_model: str = Field(default="realvis")
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
     scale: float = Field(default=1.5, ge=1.15, le=2.0)
     force_all: bool = Field(default=False)
 
@@ -242,6 +254,8 @@ class Upscale3DSceneRequest(BaseModel):
     style: Optional[str] = None
     engine: str = Field(default="sd15")
     sdxl_model: str = Field(default="realvis")
+    model_profile_id: Optional[str] = None
+    custom_model_path: Optional[str] = None
     scale: float = Field(default=1.5, ge=1.2, le=2.0)
 
 
@@ -348,3 +362,43 @@ class UpdatePdfOptionsRequest(BaseModel):
 class SaveProjectDiskRequest(BaseModel):
     title: str = Field(default="", max_length=120)
     pdf_options: Optional[dict[str, Any]] = None
+
+
+class SetCacheDirRequest(BaseModel):
+    cache_dir: str = Field(..., min_length=1, max_length=500)
+
+
+class ScanModelsRequest(BaseModel):
+    folder: str = Field(..., min_length=1, max_length=500)
+
+
+class SaveModelProfileRequest(BaseModel):
+    id: Optional[str] = Field(default=None, max_length=80)
+    name: str = Field(..., min_length=1, max_length=80)
+    kind: str = Field(default="local")  # local | api
+    engine_arch: str = Field(default="sd15")
+    model_path: str = Field(default="", max_length=600)
+    source_type: str = Field(default="")
+    provider: str = Field(default="openai_compatible")
+    base_url: str = Field(default="", max_length=500)
+    model_name: str = Field(default="", max_length=200)
+    api_key: Optional[str] = Field(default=None, max_length=500)
+    set_active: bool = Field(default=True)
+
+
+class SetActiveModelRequest(BaseModel):
+    profile_id: str = Field(default="", max_length=120)
+
+
+class TestModelRequest(BaseModel):
+    kind: str = Field(default="api")  # local | api
+    model_path: str = Field(default="", max_length=600)
+    provider: str = Field(default="openai_compatible")
+    base_url: str = Field(default="", max_length=500)
+    model_name: str = Field(default="", max_length=200)
+    api_key: Optional[str] = Field(default=None, max_length=500)
+    profile_id: Optional[str] = Field(default=None, max_length=80)
+
+
+class DownloadPresetRequest(BaseModel):
+    preset_id: str = Field(..., min_length=1, max_length=60)

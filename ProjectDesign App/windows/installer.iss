@@ -2,7 +2,7 @@
 ; Перед компиляцией выполните build_windows.bat, чтобы создать dist\ProjectDesignApp\ProjectDesignApp.exe
 
 #define MyAppName "ProjectDesign Studio"
-#define MyAppVersion "2.1.0"
+#define MyAppVersion "2.2.0"
 #define MyAppPublisher "Treon96 (echaki2216@gmail.com)"
 #define MyAppURL "https://github.com/Treon96/ProjectDesign-Studio"
 #define MyAppExeName "ProjectDesignApp.exe"
@@ -18,7 +18,7 @@ AppUpdatesURL={#MyAppURL}/releases
 VersionInfoCompany=Treon96
 VersionInfoCopyright=Copyright (c) 2026 Treon96 <echaki2216@gmail.com>
 VersionInfoProductName=ProjectDesign Studio
-VersionInfoProductVersion=2.1.0
+VersionInfoProductVersion=2.2.0
 VersionInfoDescription=ProjectDesign Studio Installer
 DefaultDirName={autopf}\{#MyAppName}
 DefaultGroupName={#MyAppName}

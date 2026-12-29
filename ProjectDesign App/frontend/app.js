@@ -43,6 +43,9 @@
     lastCollage: null,
     experimental3DEnabled: localStorage.getItem("projectdesign_exp_3d") === "1",
     experimentalModelsEnabled: localStorage.getItem("projectdesign_exp_models") === "1",
+    modelCatalog: null,
+    activeModelProfileId: "",
+    mmPollTimer: null,
     exportRootPath: "Project_Results/",
     saveDestPref: "",
     lastSavedDiskPath: "",
@@ -1025,6 +1028,7 @@
       mode: modeRadio ? modeRadio.value : "full_design",
       engine: getSelectedEngine(),
       sdxl_model: getSelectedSdxlModel(),
+      model_profile_id: state.activeModelProfileId || undefined,
     };
   }
 
@@ -1891,6 +1895,7 @@
       use_detector: $("use-detector").checked,
       engine: cfg.engine,
       sdxl_model: cfg.sdxl_model,
+      model_profile_id: cfg.model_profile_id,
     };
 
     const engineLabel = cfg.engine === "sdxl" ? "SDXL Pro HD" : (cfg.engine === "sdxl_turbo" ? "SDXL Турбо" : "SD 1.5 + IP-Adapter");
@@ -3330,6 +3335,7 @@
           use_detector: $("use-detector").checked,
           engine: cfg.engine,
           sdxl_model: cfg.sdxl_model,
+          model_profile_id: cfg.model_profile_id,
           consistency_mode: consMode,
           strict_consistency: Boolean($("toggle-strict-consistency")?.checked ?? true),
           reference_shot_id: $("strict-ref-shot-select")?.value || undefined,
@@ -5907,6 +5913,418 @@
     return cmds;
   }
 
+  const MM_API_DEFAULTS = {
+    openai_compatible: { url: "https://api.openai.com/v1", model: "gpt-image-1" },
+    fal: { url: "https://fal.run/fal-ai/flux-pro/kontext", model: "" },
+    replicate: { url: "https://api.replicate.com/v1", model: "black-forest-labs/flux-kontext-pro" },
+    a1111: { url: "http://127.0.0.1:7860", model: "" },
+    custom_http: { url: "http://127.0.0.1:9000/render", model: "" },
+  };
+
+  function getActiveModelDisplayLabel() {
+    const cat = state.modelCatalog;
+    const pid = state.activeModelProfileId;
+    if (cat && pid) {
+      const prof = (cat.profiles || []).find((p) => p.id === pid);
+      if (prof) {
+        return prof.kind === "api" ? `API • ${prof.name}` : `Локально • ${prof.name}`;
+      }
+    }
+    const eng = getSelectedEngine();
+    return eng === "sdxl" ? "SDXL Pro HD" : (eng === "sdxl_turbo" ? "SDXL Турбо" : "SD 1.5");
+  }
+
+  function updateActiveModelBadges() {
+    const lbl = getActiveModelDisplayLabel();
+    if ($("header-style-badge")) $("header-style-badge").textContent = lbl;
+    if ($("scene3d-active-engine") && state.activeModelProfileId) {
+      $("scene3d-active-engine").textContent = lbl;
+    }
+  }
+
+  function setMmTab(tabName) {
+    ["presets", "local", "api"].forEach((t) => {
+      $(`mm-tab-${t}`)?.classList.toggle("active", t === tabName);
+      $(`mm-pane-${t}`)?.classList.toggle("hidden", t !== tabName);
+    });
+  }
+
+  function openModelManager(isStartupWizard = false) {
+    const modal = $("model-manager-modal");
+    if (!modal) return;
+    $("mm-startup-banner")?.classList.toggle("hidden", !isStartupWizard);
+    $("btn-mm-skip")?.classList.toggle("hidden", !isStartupWizard);
+    modal.classList.remove("hidden");
+    loadModelsCatalog();
+  }
+
+  function closeModelManager(dismissWizard = false) {
+    $("model-manager-modal")?.classList.add("hidden");
+    if (dismissWizard) localStorage.setItem("projectdesign_model_wizard_dismissed", "1");
+    if (state.mmPollTimer) {
+      clearInterval(state.mmPollTimer);
+      state.mmPollTimer = null;
+    }
+  }
+
+  function renderDownloadStatus(st) {
+    const box = $("mm-dl-progress-box");
+    if (!box || !st) return;
+    const show = Boolean(st.active || st.error || (st.finished_ok && st.percent === 100));
+    box.classList.toggle("hidden", !show);
+    if (!show) return;
+    $("mm-dl-phase").textContent = st.error ? `Ошибка: ${st.error}` : (st.phase || "Загрузка...");
+    $("mm-dl-bar").style.width = `${Math.max(0, Math.min(100, Number(st.percent || 0)))}%`;
+    $("btn-mm-dl-cancel")?.classList.toggle("hidden", !st.active);
+  }
+
+  function renderModelCatalog(cat) {
+    if (!cat) return;
+    state.modelCatalog = cat;
+    state.activeModelProfileId = cat.active_profile_id || "";
+    const ci = cat.cache_dir_info || {};
+    if ($("mm-cache-dir-input")) $("mm-cache-dir-input").value = ci.cache_dir || "";
+    if ($("mm-cache-free-badge")) {
+      $("mm-cache-free-badge").textContent = `Свободно: ${ci.free_gb ?? "?"} ГБ`;
+    }
+    renderDownloadStatus(cat.download_status);
+
+    // Presets
+    const prWrap = $("mm-presets-list");
+    if (prWrap) {
+      prWrap.innerHTML = "";
+      for (const p of cat.presets || []) {
+        const card = document.createElement("div");
+        card.className = `mm-preset-card${p.installed ? " installed" : ""}`;
+        card.innerHTML = `
+          <div class="inline-row" style="justify-content:space-between; gap:4px;">
+            <span class="mm-preset-title">${escapeHtml(p.title)}</span>
+            <span class="pill ${p.installed ? "ok" : ""}" style="font-size:10px; padding:2px 6px;">${p.installed ? "Установлено" : `~${p.approx_gb} ГБ`}</span>
+          </div>
+          <div class="mm-preset-desc">${escapeHtml(p.description)}</div>
+          <div class="mm-preset-footer">
+            <span class="mm-row-meta">${p.cached_count}/${p.total_count} компон.</span>
+            <button class="btn btn-sm ${p.installed ? "" : "btn-primary"}" data-dl-preset="${escapeHtml(p.id)}" type="button">${p.installed ? "Проверить / догрузить" : "Скачать"}</button>
+          </div>`;
+        card.querySelector("[data-dl-preset]")?.addEventListener("click", () => startPresetDownload(p.id));
+        prWrap.appendChild(card);
+      }
+    }
+
+    // Discovered local models
+    const discWrap = $("mm-discovered-list");
+    if (discWrap) {
+      discWrap.innerHTML = "";
+      const list = cat.discovered_local || [];
+      if (!list.length) {
+        discWrap.innerHTML = `<div class="mm-row"><span class="mm-row-meta">Пока не найдено базовых моделей в кэше. Скачайте набор выше или укажите свою папку.</span></div>`;
+      } else {
+        for (const m of list) {
+          const isIncomplete = Boolean(m.incomplete || m.cached === false);
+          const row = document.createElement("div");
+          row.className = "mm-row";
+          const statusBadge = isIncomplete
+            ? ` <span class="pill" style="font-size:9.8px; padding:1px 6px; color:#f5c56b; border-color:rgba(245,197,107,0.45); background:rgba(245,197,107,0.12);">Неполный кэш (нет весов)</span>`
+            : ` <span class="mm-row-meta">${m.size_mb ? `${m.size_mb} МБ` : ""}</span>`;
+          const btnLabel = isIncomplete ? "Докачать / выбрать" : "Использовать";
+          const btnTitle = isIncomplete ? ' title="Веса ещё не скачаны — догрузятся при первом запуске"' : "";
+          row.innerHTML = `
+            <div style="min-width:0; flex:1;">
+              <div><b>${escapeHtml(m.name)}</b> <span class="pill" style="font-size:9.8px; padding:1px 5px;">${escapeHtml(m.engine_arch.toUpperCase())}</span>${statusBadge}</div>
+              <div class="mm-row-meta">${escapeHtml(m.path_or_repo)}</div>
+            </div>
+            <button class="btn btn-sm" type="button"${btnTitle}>${btnLabel}</button>`;
+          row.querySelector("button")?.addEventListener("click", async () => {
+            await saveModelProfile({
+              name: m.name,
+              kind: "local",
+              engine_arch: m.engine_arch || "sd15",
+              model_path: m.path_or_repo,
+              source_type: m.source_type,
+              set_active: true,
+            });
+          });
+          discWrap.appendChild(row);
+        }
+      }
+    }
+
+    // Saved profiles
+    const profWrap = $("mm-profiles-list");
+    if (profWrap) {
+      profWrap.innerHTML = "";
+      const profs = cat.profiles || [];
+      if (!state.activeModelProfileId) {
+        const defRow = document.createElement("div");
+        defRow.className = "mm-row active";
+        defRow.innerHTML = `<div><b>Встроенный SD 1.5 (epiCRealism)</b><div class="mm-row-meta">Используется по умолчанию (стабильно на 8 ГБ VRAM)</div></div><span class="pill ok" style="font-size:10px;">Активно</span>`;
+        profWrap.appendChild(defRow);
+      }
+      if (!profs.length && state.activeModelProfileId) {
+        profWrap.innerHTML += `<div class="mm-row"><span class="mm-row-meta">Нет пользовательских профилей</span></div>`;
+      }
+      for (const p of profs) {
+        const isAct = p.id === state.activeModelProfileId;
+        const row = document.createElement("div");
+        row.className = `mm-row${isAct ? " active" : ""}`;
+        const meta = p.kind === "api"
+          ? `${p.provider} • ${p.model_name || "default"} • ключ: ${p.has_api_key ? p.api_key_masked : "не задан"}`
+          : `${(p.engine_arch || "sd15").toUpperCase()} • ${p.model_path}`;
+        row.innerHTML = `
+          <div style="min-width:0; flex:1;">
+            <div><b>${escapeHtml(p.name)}</b> <span class="pill" style="font-size:9.8px; padding:1px 5px;">${p.kind === "api" ? "API" : "Локально"}</span></div>
+            <div class="mm-row-meta">${escapeHtml(meta)}</div>
+          </div>
+          <div class="inline-row" style="gap:4px;">
+            ${isAct ? `<span class="pill ok" style="font-size:10px;">Активно</span>` : `<button class="btn btn-sm" data-act-prof="${escapeHtml(p.id)}" type="button">Выбрать</button>`}
+            <button class="btn btn-sm btn-danger" data-del-prof="${escapeHtml(p.id)}" type="button" title="Удалить">×</button>
+          </div>`;
+        row.querySelector("[data-act-prof]")?.addEventListener("click", () => setActiveModelProfile(p.id));
+        row.querySelector("[data-del-prof]")?.addEventListener("click", () => deleteModelProfile(p.id));
+        profWrap.appendChild(row);
+      }
+    }
+
+    updateActiveModelBadges();
+    if (cat.download_status?.active && !state.mmPollTimer) {
+      startDownloadPolling();
+    }
+  }
+
+  async function loadModelsCatalog() {
+    try {
+      const cat = await apiFetch("/api/models/catalog");
+      renderModelCatalog(cat);
+      return cat;
+    } catch (err) {
+      showToast(`Не удалось загрузить каталог моделей: ${err.message}`, "error");
+      return null;
+    }
+  }
+
+  function startDownloadPolling() {
+    if (state.mmPollTimer) clearInterval(state.mmPollTimer);
+    state.mmPollTimer = setInterval(async () => {
+      try {
+        const resp = await apiFetch("/api/models/download-status");
+        renderModelCatalog(resp.catalog);
+        if (!resp.download_status?.active) {
+          clearInterval(state.mmPollTimer);
+          state.mmPollTimer = null;
+          if (resp.download_status?.finished_ok) showToast("Загрузка набора моделей завершена!", "ok");
+        }
+      } catch (_e) { /* retry */ }
+    }, 1500);
+  }
+
+  async function startPresetDownload(presetId) {
+    try {
+      const resp = await apiFetch("/api/models/download-preset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ preset_id: presetId }),
+      });
+      renderDownloadStatus(resp.download_status);
+      startDownloadPolling();
+    } catch (err) {
+      showToast(`Ошибка запуска загрузки: ${err.message}`, "error");
+    }
+  }
+
+  async function saveModelProfile(payload) {
+    try {
+      const resp = await apiFetch("/api/models/profiles", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      renderModelCatalog(resp.catalog);
+      showToast(`Профиль «${resp.profile.name}» сохранён и выбран`, "ok");
+      return resp;
+    } catch (err) {
+      showToast(`Ошибка сохранения профиля: ${err.message}`, "error");
+      return null;
+    }
+  }
+
+  async function setActiveModelProfile(profileId) {
+    try {
+      const resp = await apiFetch("/api/models/active", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ profile_id: profileId || "" }),
+      });
+      renderModelCatalog(resp.catalog);
+      showToast(profileId ? "Активная модель переключена" : "Возвращён встроенный SD 1.5 (epiCRealism)", "ok");
+    } catch (err) {
+      showToast(`Ошибка переключения модели: ${err.message}`, "error");
+    }
+  }
+
+  async function deleteModelProfile(profileId) {
+    try {
+      const resp = await apiFetch(`/api/models/profiles/${encodeURIComponent(profileId)}`, { method: "DELETE" });
+      renderModelCatalog(resp.catalog);
+      showToast("Профиль удалён", "ok");
+    } catch (err) {
+      showToast(`Ошибка удаления профиля: ${err.message}`, "error");
+    }
+  }
+
+  function bindModelManagerEvents() {
+    $("btn-open-model-manager")?.addEventListener("click", () => openModelManager(false));
+    $("btn-sidebar-model-manager")?.addEventListener("click", () => openModelManager(false));
+    $("btn-scene3d-model-manager")?.addEventListener("click", () => openModelManager(false));
+    $("btn-close-model-manager")?.addEventListener("click", () => closeModelManager(false));
+    $("btn-mm-done")?.addEventListener("click", () => closeModelManager(true));
+    $("btn-mm-skip")?.addEventListener("click", () => closeModelManager(true));
+
+    document.querySelectorAll(".mm-tab").forEach((btn) => {
+      btn.addEventListener("click", () => setMmTab(btn.dataset.mmTab));
+    });
+
+    $("btn-mm-pick-cache-dir")?.addEventListener("click", async () => {
+      try {
+        const res = await apiFetch("/api/pick-folder", { method: "POST" });
+        if (!res.cancelled && res.path) $("mm-cache-dir-input").value = res.path;
+      } catch (err) { showToast(err.message, "error"); }
+    });
+    $("btn-mm-apply-cache-dir")?.addEventListener("click", async () => {
+      const dir = $("mm-cache-dir-input")?.value.trim();
+      if (!dir) return;
+      try {
+        const resp = await apiFetch("/api/models/cache-dir", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ cache_dir: dir }),
+        });
+        renderModelCatalog(resp.catalog);
+        showToast(`Папка моделей изменена: ${resp.cache_dir_info.cache_dir}`, "ok");
+      } catch (err) { showToast(`Не удалось сменить папку: ${err.message}`, "error"); }
+    });
+
+    $("btn-mm-pick-scan-dir")?.addEventListener("click", async () => {
+      try {
+        const res = await apiFetch("/api/pick-folder", { method: "POST" });
+        if (!res.cancelled && res.path) $("mm-scan-dir-input").value = res.path;
+      } catch (err) { showToast(err.message, "error"); }
+    });
+    $("btn-mm-scan-dir")?.addEventListener("click", async () => {
+      const dir = $("mm-scan-dir-input")?.value.trim();
+      if (!dir) return showToast("Укажите папку для сканирования", "error");
+      try {
+        const resp = await apiFetch("/api/models/scan", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ folder: dir }),
+        });
+        renderModelCatalog(resp.catalog);
+        showToast(`Сканирование завершено: найдено моделей ${resp.discovered_local.length}`, "ok");
+      } catch (err) { showToast(`Ошибка сканирования: ${err.message}`, "error"); }
+    });
+
+    $("btn-mm-dl-cancel")?.addEventListener("click", async () => {
+      try {
+        const resp = await apiFetch("/api/models/download-cancel", { method: "POST" });
+        renderDownloadStatus(resp.download_status);
+      } catch (err) { showToast(err.message, "error"); }
+    });
+
+    $("btn-mm-pick-local-file")?.addEventListener("click", async () => {
+      try {
+        const res = await apiFetch("/api/pick-model-file", { method: "POST" });
+        if (!res.cancelled && res.path) {
+          $("mm-local-path").value = res.path;
+          if (!$("mm-local-name").value.trim()) {
+            $("mm-local-name").value = res.path.split(/[\\/]/).pop().replace(/\.(safetensors|ckpt)$/i, "");
+          }
+        }
+      } catch (err) { showToast(err.message, "error"); }
+    });
+    $("btn-mm-pick-local-dir")?.addEventListener("click", async () => {
+      try {
+        const res = await apiFetch("/api/pick-folder", { method: "POST" });
+        if (!res.cancelled && res.path) {
+          $("mm-local-path").value = res.path;
+          if (!$("mm-local-name").value.trim()) {
+            $("mm-local-name").value = res.path.split(/[\\/]/).pop();
+          }
+        }
+      } catch (err) { showToast(err.message, "error"); }
+    });
+    $("btn-mm-test-local")?.addEventListener("click", async () => {
+      const stEl = $("mm-local-status");
+      stEl.className = "mm-inline-status";
+      stEl.textContent = "Проверка...";
+      try {
+        const r = await apiFetch("/api/models/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ kind: "local", model_path: $("mm-local-path").value.trim() }),
+        });
+        stEl.className = `mm-inline-status ${r.ok ? "ok" : "err"}`;
+        stEl.textContent = r.message;
+      } catch (err) {
+        stEl.className = "mm-inline-status err";
+        stEl.textContent = err.message;
+      }
+    });
+    $("btn-mm-save-local")?.addEventListener("click", async () => {
+      const name = $("mm-local-name").value.trim();
+      const model_path = $("mm-local-path").value.trim();
+      if (!name || !model_path) return showToast("Заполните название и путь/repo_id модели", "error");
+      await saveModelProfile({
+        name, kind: "local",
+        engine_arch: $("mm-local-arch").value,
+        model_path,
+        set_active: true,
+      });
+    });
+
+    $("mm-api-provider")?.addEventListener("change", (e) => {
+      const def = MM_API_DEFAULTS[e.target.value] || {};
+      if ($("mm-api-url")) $("mm-api-url").value = def.url || "";
+      if ($("mm-api-model")) $("mm-api-model").placeholder = def.model || "";
+    });
+    $("btn-mm-test-api")?.addEventListener("click", async () => {
+      const stEl = $("mm-api-status");
+      stEl.className = "mm-inline-status";
+      stEl.textContent = "Проверка связи...";
+      try {
+        const r = await apiFetch("/api/models/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            kind: "api",
+            provider: $("mm-api-provider").value,
+            base_url: $("mm-api-url").value.trim(),
+            model_name: $("mm-api-model").value.trim(),
+            api_key: $("mm-api-key").value.trim(),
+          }),
+        });
+        stEl.className = `mm-inline-status ${r.ok ? "ok" : "err"}`;
+        stEl.textContent = r.message;
+      } catch (err) {
+        stEl.className = "mm-inline-status err";
+        stEl.textContent = err.message;
+      }
+    });
+    $("btn-mm-save-api")?.addEventListener("click", async () => {
+      const name = $("mm-api-name").value.trim();
+      if (!name) return showToast("Введите название API-подключения", "error");
+      const saved = await saveModelProfile({
+        name, kind: "api",
+        provider: $("mm-api-provider").value,
+        base_url: $("mm-api-url").value.trim(),
+        model_name: $("mm-api-model").value.trim(),
+        api_key: $("mm-api-key").value.trim(),
+        set_active: true,
+      });
+      if (saved && $("mm-api-key")) $("mm-api-key").value = "";
+    });
+    $("btn-mm-use-default")?.addEventListener("click", () => setActiveModelProfile(""));
+  }
+
   async function bootstrap() {
     window.UIKit?.initTheme?.();
     window.UIKit?.initAccent?.();
@@ -5942,8 +6360,13 @@
     }
     syncHeaderAndPassport();
     window.UIKit?.syncTabIndicator?.();
+    const cat = await loadModelsCatalog();
+    if (cat && cat.needs_setup && localStorage.getItem("projectdesign_model_wizard_dismissed") !== "1") {
+      openModelManager(true);
+    }
   }
 
   bindEvents();
+  bindModelManagerEvents();
   bootstrapPromise = bootstrap();
 })();

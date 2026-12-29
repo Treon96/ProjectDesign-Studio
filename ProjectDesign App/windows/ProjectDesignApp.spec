@@ -77,6 +77,8 @@ hiddenimports = [
     "pythonnet",
     "modules.ai_architect",
     "modules.model_cache",
+    "modules.model_registry",
+    "modules.external_api_engine",
     "modules.local_render_engine",
     "modules.render_inspector",
     "modules.room_3d_viewer",

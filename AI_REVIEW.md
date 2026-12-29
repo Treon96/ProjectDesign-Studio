@@ -369,3 +369,33 @@ _Chat-GPT Luna (High) продолжит здесь после ответа Gemi
 9. **Переименование в `ProjectDesign Studio` и публикация Private GitHub (2026-12-29):** все активные папки и идентификаторы переименованы с `ProjectDisign` на `ProjectDesign` (`ProjectDesign App/`, `com.projectdesign.app`, `ProjectDesignApp.exe`, `ProjectDesignApp_Setup.exe`, `ProjectDesignApp-debug.apk`). Предыдущие записи этого файла сохранены в исходном виде без перезаписи. Добавлены метаданные авторства `Treon96 <echaki2216@gmail.com>` (`version_info.txt`, `installer.iss`, `LICENSE`, `AUTHORS.md`, `NOTICE`, `CITATION.cff`), SSH-подпись коммита/тега `v2.1.0` и контрольные суммы `SHA256SUMS.txt`.
 
 **Автор: Gemini — 2026-12-29.**
+
+---
+
+### Реализация и локальная проверка менеджера моделей и внешних API (v2.2.0) — 2026-12-29
+
+1. **Что добавлено:** изменяемая и сохраняемая папка моделей `HF_HOME` (`modules/model_cache.py`), реестр/автопоиск/пресеты/профили (`modules/model_registry.py`), адаптеры 5 HTTP API (`openai_compatible`, `fal`, `replicate`, `a1111`, `custom_http` в `modules/external_api_engine.py`), поддержка `.safetensors`/`.ckpt`/Diffusers/HF `repo_id` (`modules/local_render_engine.py`), 11 эндпоинтов `/api/models/*` + `/api/pick-model-file` (`ProjectDesign App/backend/main.py`), окно `#model-manager-modal` и мастер первичного запуска (`frontend/{index.html,styles.css,app.js}`).
+2. **Дефекты, найденные и исправленные при проверке:**
+   - В `modules/local_render_engine.py` в 3 функциях (`inpaint_consistent_layout_view`, `upscale_render_hires_tiled`, `upscale_panorama_360_tiled`) отсутствовал параметр `custom_model_path: str | None = None` в сигнатуре (`NameError` на 2 тестах `tests/test_render.py`). Исправлено.
+   - В `ProjectDesign App/backend/main.py` не были импортированы 6 новых Pydantic-схем (`SetCacheDirRequest` и др.), из-за чего в Python 3.14 с отложенными аннотациями FastAPI трактовал `req` как query-параметр (`422`). Исправлено.
+   - В `api_render_from_layout` выбор `resolve_model_execution_spec` выполнялся после веток `can_seq_inpaint`/`gallery_warp_sources`, из-за чего API-профиль при `strict_consistency`/`4 снимка` мог вызвать локальный GPU `inpaint_consistent_layout_view`. Исправлено переносом проверки выше этих веток.
+3. **Замечание по автопоиску локального кэша:** на текущем ПК `GET /api/models/catalog` показал `D:\AI_Models\huggingface` (`101.1 GB free / 1863.0 GB total`), все 3 пресета как установленные (`sd15_core` 6/6, `editor_aux` 2/2, `sdxl_pro` 3/3) и 3 найденных репозитория (`RealVisXL_V4.0` 6460.1 МБ, `epiCRealism` 3749.9 МБ, `Juggernaut-XL-v9` 0.0 МБ — в папке присутствуют только `model_index.json` и пустые `blobs/` без весов). В дальнейшем можно пометить такие пустые/недокачанные кэши как `incomplete` в UI.
+4. **Ограничение визуальной проверки:** живой осмотр через Chrome DevTools MCP не выполнился (`DevToolsActivePort` отсутствует — Chrome не был запущен с remote debugging). Вместо этого проверены живые HTTP-ответы локального `127.0.0.1:8793` (`/`, `/styles.css`, `/app.js`, `/api/health`, `/api/models/catalog`), `node --check app.js` (`0`), и сверка всех 24 DOM ID (`MISSING_IDS []`).
+5. **Публикация:** по просьбе пользователя пересборка `ProjectDesignApp.exe`/`Setup.exe`/`APK` и обновление релиза на GitHub (сейчас опубликован `v2.1.0`) **не выполнялись** — ждут подтверждения.
+
+**Автор: Gemini — 2026-12-29.**
+
+---
+
+### Обработка неполного кэша HF и полный прогон медленных GPU-тестов (v2.2.0) — 2026-12-29
+
+1. **Неполный кэш моделей:** в `modules/model_registry.py` добавлен `_has_model_weights()`; пустые/недокачанные папки (например, `Juggernaut-XL-v9` без файлов весов) помечаются `cached=False, incomplete=True`, опускаются в конец списка и не скрывают мастер первичного запуска. В `ProjectDesign App/frontend/app.js` добавлена янтарная метка `Неполный кэш (нет весов)` и кнопка `Докачать / выбрать`. Проверено: `test_models_and_api.py` (`12 passed in 1.89s`), `node --check app.js` (`0`).
+2. **Все 6 медленных GPU-тестов (`TQDM_DISABLE=1`, `-o addopts="" -m slow -v`) — пройдены на 100%:**
+   - `tests/test_render.py`: **`5 passed, 34 deselected in 542.68s (0:09:02)`** (SD 1.5 txt2img, мультиракурсный SD 1.5, 360° Z-warp + Inpaint + UV-запекание, SDXL design & inpaint, OWL-ViT).
+   - `ProjectDesign App/tests/`: **`1 passed, 85 deselected in 149.47s (0:02:29)`** (`test_slow_api_render_from_layout_360_real_sd15`).
+3. **Визуальный осмотр в Chrome (выполнен, найдены и исправлены 3 CSS-бага):**
+   - Первый проход выявил: (a) `#model-manager-modal` имел класс `modal-overlay` вместо `modal-backdrop` — открывался вне экрана внизу страницы; (b) `input[type="password"]` отсутствовал в тёмной теме `styles.css` — поле `#mm-api-key` было узким (`161px`), белым и с нечитаемым светлым текстом; (c) футер 3 карточек пресетов сжимал `6/6 компон.` с переносом посреди слова.
+   - Исправлено в `frontend/index.html`, `frontend/styles.css` (`modal-backdrop` + `#model-manager-modal { z-index: 115 }`, `input[type="password"]`, `.mm-modal-card` `860px`, `.mm-preset-footer` `white-space: nowrap`, замена `--text-primary` → `--text` в `.mm-*`) и `frontend/app.js`.
+   - Повторный проход в Chrome (hard reload, 1440×900): **5/5 проверок пройдены** — центрированное модальное окно поверх размытого фона на главном экране и поверх `3D-студия`, все 3 карточки пресетов в 1 строку, `Juggernaut-XL-v9` с янтарной меткой `Неполный кэш (нет весов)`, полноширинное тёмное поле `#mm-api-key` (`818px`, `type="password"`), **0 JS-ошибок консоли, 0 ответов HTTP 4xx/5xx (102/102 `200 OK`)**.
+
+**Автор: Gemini — 2026-12-29.**
