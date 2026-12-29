@@ -1,0 +1,13 @@
+ProjectDesign Studio
+Copyright (c) 2026 Treon96 <echaki2216@gmail.com>
+Repository: https://github.com/Treon96/ProjectDesign-Studio
+
+This project is licensed under the MIT License (see LICENSE).
+
+Third-Party Components & Pretrained AI Models:
+- No pretrained AI model weights are bundled in this repository or in release installers.
+- When run locally, model weights (e.g., Stable Diffusion 1.5 / epiCRealism, ControlNet,
+  IP-Adapter, LaMa, OWL-ViT, Depth-Anything-V2, VGGT-1B, SDXL) are downloaded on demand
+  from Hugging Face Hub and remain subject to their respective upstream licenses.
+- Open-source runtime libraries (PyTorch, Diffusers, Transformers, FastAPI, Three.js,
+  ReportLab, pywebview, Capacitor, etc.) retain their original copyright notices and licenses.

@@ -1,0 +1,9 @@
+runtime_media/
+__pycache__/
+*.pyc
+windows/build/
+windows/dist/
+windows/dist_installer/
+android/node_modules/
+android/android/
+android/.gradle/

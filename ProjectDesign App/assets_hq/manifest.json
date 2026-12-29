@@ -1,0 +1,95 @@
+{
+  "models": {
+    "sofa": {
+      "status": "cached",
+      "bytes": 516996
+    },
+    "armchair": {
+      "status": "cached",
+      "bytes": 768184
+    },
+    "pouf": {
+      "status": "downloaded",
+      "asset_id": "Ottoman_01",
+      "bytes": 651156
+    },
+    "coffee_table": {
+      "status": "downloaded",
+      "asset_id": "CoffeeTable_01",
+      "bytes": 956644
+    },
+    "round_table": {
+      "status": "downloaded",
+      "asset_id": "coffee_table_round_01",
+      "bytes": 1562152
+    },
+    "dining_table": {
+      "status": "downloaded",
+      "asset_id": "dining_table",
+      "bytes": 2282336
+    },
+    "desk": {
+      "status": "downloaded",
+      "asset_id": "metal_office_desk",
+      "bytes": 1601008
+    },
+    "chair": {
+      "status": "downloaded",
+      "asset_id": "WoodenChair_01",
+      "bytes": 1078556
+    },
+    "nightstand": {
+      "status": "downloaded",
+      "asset_id": "ClassicNightstand_01",
+      "bytes": 443948
+    },
+    "dresser": {
+      "status": "downloaded",
+      "asset_id": "drawer_cabinet",
+      "bytes": 1140212
+    },
+    "bookshelf": {
+      "status": "downloaded",
+      "asset_id": "Shelf_01",
+      "bytes": 604500
+    },
+    "tv_console": {
+      "status": "downloaded",
+      "asset_id": "ClassicConsole_01",
+      "bytes": 739708
+    },
+    "cabinet": {
+      "status": "downloaded",
+      "asset_id": "GothicCabinet_01",
+      "bytes": 1011844
+    },
+    "plant": {
+      "status": "downloaded",
+      "asset_id": "potted_plant_02",
+      "bytes": 2632208
+    },
+    "chandelier": {
+      "status": "downloaded",
+      "asset_id": "Chandelier_01",
+      "bytes": 1304620
+    }
+  },
+  "textures": {
+    "wood_oak_floor": {
+      "status": "cached"
+    },
+    "plaster_wall": {
+      "status": "downloaded",
+      "asset_id": "plastered_wall"
+    },
+    "fabric_boucle": {
+      "status": "downloaded",
+      "asset_id": "fabric_pattern_07"
+    },
+    "wood_furniture": {
+      "status": "downloaded",
+      "asset_id": "fine_grained_wood"
+    }
+  },
+  "errors": []
+}

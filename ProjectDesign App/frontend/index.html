@@ -1,0 +1,1815 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+  <meta name="theme-color" content="#0B0E11" />
+  <script>
+    (function () {
+      try {
+        var t = localStorage.getItem("projectdesign_theme") === "light" ? "light" : "dark";
+        var a = localStorage.getItem("projectdesign_accent") === "amber" ? "amber" : "emerald";
+        document.documentElement.dataset.theme = t;
+        document.documentElement.dataset.accent = a;
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", t === "light" ? "#ECEFF2" : "#0B0E11");
+      } catch (e) {
+        document.documentElement.dataset.theme = "dark";
+        document.documentElement.dataset.accent = "emerald";
+      }
+    })();
+  </script>
+  <title>ProjectDesign App — AI Interior Designer</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="motion.css" />
+  <script src="assets/three.min.js"></script>
+  <script src="assets/OrbitControls.js"></script>
+  <script src="assets/TransformControls.js"></script>
+  <script src="assets/GLTFLoader.js"></script>
+</head>
+<body>
+  <div class="studio-layout">
+    <!-- Left Vertical Navigation Rail (bottom bar on mobile) -->
+    <aside class="app-rail" aria-label="Навигация разделов">
+      <div class="rail-brand" data-tip="ProjectDesign Studio">
+        <svg class="ico" style="width:19px;height:19px;" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>
+      </div>
+
+      <nav class="tabs-bar" aria-label="Разделы приложения">
+        <button class="tab-btn active" data-tab="setup" type="button" data-tip="1. Комната и стиль" aria-label="Комната">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+          <span class="tab-label">Комната</span>
+          <span id="rail-photo-count" class="rail-badge hidden">0</span>
+        </button>
+        <button class="tab-btn" data-tab="results" type="button" data-tip="2. Варианты и каталог" aria-label="Варианты">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>
+          <span class="tab-label">Варианты</span>
+          <span id="rail-catalog-count" class="rail-badge hidden">0</span>
+        </button>
+        <button class="tab-btn" data-tab="editor" type="button" data-tip="3. Объекты и ретушь" aria-label="Объекты">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span class="tab-label">Объекты</span>
+        </button>
+        <button class="tab-btn" data-tab="scene3d" type="button" data-tip="4. 3D-студия" aria-label="3D-студия">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 2 2 7l10 5 10-5-10-5Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></svg>
+          <span class="tab-label">3D-студия</span>
+        </button>
+        <button class="tab-btn" data-tab="reports" type="button" data-tip="5. Презентация и PDF" aria-label="Презентация и PDF">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+          <span class="tab-label">Презентация и PDF</span>
+        </button>
+      </nav>
+
+      <div class="rail-bottom">
+        <button id="btn-command-palette" class="rail-icon-btn" type="button" data-tip="Поиск команд, стилей и мебели (Ctrl+K)" aria-label="Поиск команд">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        </button>
+        <button id="btn-theme-toggle" class="rail-icon-btn" type="button" data-tip="Переключить тёмную/светлую тему" aria-label="Переключить тему">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+        </button>
+        <button id="btn-server-settings" class="rail-icon-btn" type="button" data-tip="Студия, GPU, журнал и LAN" aria-label="Студия">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
+          <span id="rail-gpu-dot" class="rail-gpu-dot" aria-hidden="true"></span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- Studio / GPU Popover (opened from Rail bottom icon) -->
+    <div id="server-popover" class="popover hidden">
+      <div class="inline-row" style="justify-content:space-between; margin-bottom:8px;">
+        <span class="section-kicker" style="margin-bottom:0;">Состояние и инструменты</span>
+        <span id="session-badge" class="pill accent">Проект: ...</span>
+      </div>
+      <div style="margin-bottom:8px;">
+        <span id="gpu-badge" class="pill" style="width:100%; justify-content:center;">Проверка GPU...</span>
+      </div>
+      <div class="inline-row" style="gap:6px; margin-bottom:8px;">
+        <button id="btn-open-logs" class="btn btn-sm" style="flex:1;" type="button" title="Журнал операций, длительность шагов GPU/AI и выгрузка архива логов (.zip)">
+          <svg class="ico" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+          Журнал
+        </button>
+        <button id="btn-topbar-stop" class="btn btn-sm" style="flex:1;" type="button" title="Остановить текущую генерацию или сбросить модели из памяти GPU/RAM">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M21 2v6h-6M3 12a9 9 0 0 1 15-6.7L21 8M3 22v-6h6M21 12a9 9 0 0 1-15 6.7L3 16"/></svg>
+          Сброс памяти
+        </button>
+      </div>
+      <div class="popover-divider"></div>
+      <div class="popover-section-label">Акцент интерфейса</div>
+      <div class="accent-seg-row" style="width:100%; margin-bottom:10px;">
+        <button class="accent-seg-btn active" data-accent-pick="emerald" type="button" style="flex:1; justify-content:center;"><span class="accent-dot emerald"></span>Шалфей</button>
+        <button class="accent-seg-btn" data-accent-pick="amber" type="button" style="flex:1; justify-content:center;"><span class="accent-dot amber"></span>Янтарь</button>
+      </div>
+      <div class="popover-section-label">Файл проекта (.json)</div>
+      <div class="inline-row" style="margin-bottom:10px;">
+        <button id="btn-export-project" class="btn btn-sm" style="flex:1;" type="button">Сохранить (.json)</button>
+        <label class="btn btn-sm" style="flex:1; cursor:pointer;">
+          Открыть (.json)
+          <input id="import-project-input" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+      </div>
+      <div class="field">
+        <label for="api-base-input">Адрес сервера (для Android / LAN, пусто = текущий хост):</label>
+        <input id="api-base-input" type="url" placeholder="http://192.168.1.50:8765" />
+      </div>
+      <div id="lan-urls-box" style="font-size:11.5px; color:var(--text-muted); margin-bottom:8px;"></div>
+      <div class="inline-row">
+        <button id="btn-save-api-base" class="btn btn-primary btn-sm" type="button">Сохранить и переподключить</button>
+      </div>
+    </div>
+
+    <div class="studio-main">
+      <!-- Airy Top Header -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="btn btn-sm" type="button" data-tip="Открыть панель параметров комнаты, стен и AI">
+            <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+            Параметры
+          </button>
+          <span id="header-room-title" class="brand-title">ProjectDesign Studio</span>
+          <span id="header-area-badge" class="pill mono" style="font-size:11.5px; padding:3px 9px;">13.4 м²</span>
+          <span id="header-style-badge" class="pill accent" style="font-size:11.5px; padding:3px 9px;">SD 1.5</span>
+        </div>
+
+        <button id="btn-header-cmdk" class="topbar-cmdk-btn" type="button">
+          <span class="topbar-cmdk-left">
+            <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+            Поиск команд, стилей, мебели…
+          </span>
+          <kbd class="ui-kbd">Ctrl K</kbd>
+        </button>
+
+        <div class="topbar-actions">
+          <div class="accent-seg-row" title="Акцент оформления">
+            <button class="accent-seg-btn active" data-accent-pick="emerald" type="button"><span class="accent-dot emerald"></span>Шалфей</button>
+            <button class="accent-seg-btn" data-accent-pick="amber" type="button"><span class="accent-dot amber"></span>Янтарь</button>
+          </div>
+          <button id="btn-open-projects-modal" class="btn btn-sm" type="button" title="Открыть или удалить проекты, сохранённые на диск">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></svg>
+            Проекты
+          </button>
+          <button id="btn-save-project-disk" class="btn btn-sm btn-primary" type="button" title="Явно сохранить текущий проект (рендеры, техсцену, каталог ракурсов и коллажи) на диск">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
+            Сохранить<span id="unsaved-dot" class="unsaved-dot hidden" title="Есть несохранённые изменения"></span>
+          </button>
+          <button id="btn-new-session" class="btn btn-sm" type="button" data-tip="Создать чистый проект" aria-label="Новый проект">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+        </div>
+      </header>
+      <div id="sidebar-backdrop" class="sidebar-backdrop"></div>
+
+      <main class="app-shell">
+        <!-- Выдвижная стеклянная панель параметров (открывается по кнопке «Параметры» на любом экране) -->
+        <aside class="sidebar">
+          <div class="sidebar-scroll">
+            <section class="sidebar-section">
+              <h2 class="card-title">
+                <span>
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M3 3h18v18H3z"/><path d="M3 9h18M9 21V9"/></svg>
+                  Параметры AI / Pro
+                </span>
+                <div class="inline-row" style="gap:6px;">
+                  <span id="area-display" class="pill accent">13.4 м²</span>
+                  <button id="btn-close-sidebar" class="btn btn-sm" type="button" aria-label="Закрыть панель">
+                    <svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                  </button>
+                </div>
+              </h2>
+
+          <div class="passport-dup-hidden">
+          <div class="field">
+            <label for="room-type">Тип помещения</label>
+            <select id="room-type">
+              <option value="✨ Авто (определить по фото и тексту)" selected>Авто (определить по фото и тексту)</option>
+              <option value="Гостиная">Гостиная</option>
+              <option value="Кухня-гостиная (европланировка)">Кухня-гостиная (европланировка)</option>
+              <option value="Спальня">Спальня</option>
+              <option value="Кабинет / Домашний офис">Кабинет / Домашний офис</option>
+              <option value="Детская комната">Детская комната</option>
+              <option value="Прихожая / Коридор">Прихожая / Коридор</option>
+              <option value="Ванная комната">Ванная комната</option>
+              <option value="Лоджия / Балкон / Веранда">Лоджия / Балкон / Веранда</option>
+            </select>
+          </div>
+
+          <div class="form-grid-3 field">
+            <div>
+              <label for="width-m">Ширина (м)</label>
+              <input id="width-m" type="number" min="1" max="30" step="0.1" value="3.2" title="Ширина комнаты (можно редактировать вручную)" />
+            </div>
+            <div>
+              <label for="length-m">Длина (м)</label>
+              <input id="length-m" type="number" min="1" max="30" step="0.1" value="4.2" title="Длина комнаты (можно редактировать вручную)" />
+            </div>
+            <div>
+              <label for="ceiling-h">Потолок (м)</label>
+              <input id="ceiling-h" type="number" min="2" max="6" step="0.1" value="2.7" title="Высота потолка (можно редактировать вручную)" />
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Бюджет проекта</label>
+            <div class="seg-pills-row" data-pill-target="budget-tier">
+              <button type="button" class="seg-pill-btn" data-pill-val="Эконом (практичный ремонт)">Эконом</button>
+              <button type="button" class="seg-pill-btn active" data-pill-val="Стандарт (цена/качество)">Стандарт</button>
+              <button type="button" class="seg-pill-btn" data-pill-val="Премиум (индивидуальный столярный проект)">Премиум</button>
+            </div>
+            <select id="budget-tier" class="hidden">
+              <option value="Эконом (практичный ремонт)">Эконом</option>
+              <option value="Стандарт (цена/качество)" selected>Стандарт</option>
+              <option value="Премиум (индивидуальный столярный проект)">Премиум</option>
+            </select>
+          </div>
+
+          <div class="field">
+            <label>Освещённость комнаты</label>
+            <div class="seg-pills-row" data-pill-target="light-type">
+              <button type="button" class="seg-pill-btn" data-pill-val="Много естественного света">Светлая</button>
+              <button type="button" class="seg-pill-btn active" data-pill-val="Умеренное освещение">Умеренная</button>
+              <button type="button" class="seg-pill-btn" data-pill-val="Затемнённое помещение / север">Тёмная</button>
+            </div>
+            <select id="light-type" class="hidden">
+              <option value="Много естественного света">Светлая комната</option>
+              <option value="Умеренное освещение" selected>Умеренный свет</option>
+              <option value="Затемнённое помещение / север">Тёмная / север</option>
+            </select>
+          </div>
+          </div>
+          <div id="auto-dims-note" style="font-size:11px; color:var(--text-muted); margin-bottom:6px; line-height:1.3;">
+            По умолчанию расчёт габаритов отключён (техсцена строится под произвольную площадь). Включите «Авто по съёмке» или нажмите «Оценить», чтобы замерить комнату по фото.
+          </div>
+          <div id="walls-auto-note" style="font-size:11px; color:var(--text-muted); margin-top:4px; line-height:1.3;">
+            Окно и дверь определятся при анализе съёмки (при отсутствии двери в кадре — можно уточнить вручную).
+          </div>
+        </section>
+
+        <section class="sidebar-section">
+          <h2 class="card-title">
+            <span>
+              <svg class="ico" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><circle cx="12" cy="12" r="5"/></svg>
+              Студия визуализации
+            </span>
+          </h2>
+
+          <div class="field">
+            <label>Движок рендера</label>
+            <div class="seg-pills-row" id="sd-engine-group" style="flex-wrap:wrap; gap:4px;">
+              <label class="seg-radio-label" title="Основной рекомендуемый движок до 768px (SD 1.5 + IP-Adapter Plus)">
+                <input type="radio" name="sd-engine" value="sd15" checked />
+                <span>Быстрый (SD 1.5)</span>
+              </label>
+            </div>
+            <details id="experimental-models-sidebar" class="collapsible dashed-box" style="margin-top:6px;">
+              <summary style="font-size:11px; color:var(--text-muted); cursor:pointer;">Экспериментальные модели (SDXL)</summary>
+              <div class="seg-pills-row" style="flex-wrap:wrap; gap:4px; margin-top:6px;">
+                <label class="seg-radio-label" title="SDXL-Lightning 8 шагов до 1024px (~15–22 с/кадр + IP-Adapter Plus)">
+                  <input type="radio" name="sd-engine" value="sdxl_turbo" />
+                  <span>Pro Турбо (8 шаг.)</span>
+                </label>
+                <label class="seg-radio-label" title="Фотореализм высокого разрешения до 1024px (SDXL 24 шага + IP-Adapter Plus)">
+                  <input type="radio" name="sd-engine" value="sdxl" />
+                  <span>Pro HD (24 шаг.)</span>
+                </label>
+              </div>
+              <div id="sdxl-model-row" class="inline-row hidden" style="margin-top:6px; gap:6px; align-items:center;">
+                <label for="sdxl-model-select" style="margin:0; font-size:11px; color:var(--text-muted); white-space:nowrap;">Модель SDXL:</label>
+                <select id="sdxl-model-select" style="flex:1; padding:3px 6px; font-size:11.5px;">
+                  <option value="realvis" selected>RealVisXL V4.0</option>
+                  <option value="juggernaut">Juggernaut-XL v9</option>
+                </select>
+              </div>
+              <div id="sdxl-model-desc" style="margin-top:3px; font-size:10.8px; color:var(--text-muted); line-height:1.3;"></div>
+            </details>
+            <div id="sd-engine-hint" style="margin-top:4px; font-size:11px; color:var(--text-muted); line-height:1.3;">
+              SD 1.5 + IP-Adapter Plus (по умолчанию: стабильная работа на 8 ГБ VRAM)
+            </div>
+          </div>
+
+          <div class="field">
+            <label>Режим трансформации</label>
+            <div class="seg-pills-row">
+              <label class="seg-radio-label" title="Полный ремонт и новая мебель">
+                <input type="radio" name="gen-mode" value="full_design" checked />
+                <span>С нуля</span>
+              </label>
+              <label class="seg-radio-label" title="Сохранить расстановку, обновить отделку">
+                <input type="radio" name="gen-mode" value="redesign" />
+                <span>Бережный</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="field">
+            <label class="radio-pill" style="font-size:11.5px;">
+              <input id="use-uploaded-photos" type="checkbox" checked />
+              <span>Опираться на загруженные фото/видео</span>
+            </label>
+          </div>
+
+          <details class="pro-panel">
+            <summary>
+              <span>Pro-настройки (Seed, AI)</span>
+              <span>▾</span>
+            </summary>
+            <div class="field" style="margin-top:6px;">
+              <label for="seed-input">Вариация (Seed)</label>
+              <div class="inline-row">
+                <input id="seed-input" type="number" min="0" max="2147483647" value="42" />
+                <button id="btn-random-seed" class="btn btn-sm" type="button" title="Сгенерировать новый Seed без запуска рендера">Случайный</button>
+              </div>
+            </div>
+            <div class="field inline-row">
+              <input id="seed-note" type="text" placeholder="Заметка к Seed..." />
+              <button id="btn-save-seed" class="btn btn-sm btn-success" type="button" title="Сохранить Seed">Сохр.</button>
+            </div>
+            <details class="collapsible field">
+              <summary>Сохранённые Seed (<span id="saved-seeds-count">0</span>)</summary>
+              <div id="saved-seeds-list" class="saved-seeds-list"></div>
+            </details>
+
+            <div class="form-grid-2" style="margin-top:8px;">
+              <div>
+                <label for="geometry-flex">Свобода геометрии</label>
+                <input id="geometry-flex" type="number" min="0" max="1" step="0.05" value="0.62" />
+              </div>
+              <div>
+                <label for="guidance-end">Удержание стен</label>
+                <input id="guidance-end" type="number" min="0.1" max="1" step="0.05" value="0.68" />
+              </div>
+              <div>
+                <label for="sd-steps">Шаги (Steps)</label>
+                <input id="sd-steps" type="number" min="4" max="60" step="1" value="26" />
+              </div>
+              <div>
+                <label for="guidance-scale">Чёткость (CFG)</label>
+                <input id="guidance-scale" type="number" min="1" max="20" step="0.5" value="8.0" />
+              </div>
+              <div>
+                <label for="redesign-strength">Сила редизайна</label>
+                <input id="redesign-strength" type="number" min="0.1" max="1" step="0.02" value="0.76" />
+              </div>
+              <div>
+                <label for="geometry-scale">Вес ControlNet</label>
+                <input id="geometry-scale" type="number" min="0" max="1.5" step="0.05" value="0.85" />
+              </div>
+            </div>
+            <label class="radio-pill" style="margin-top:8px;">
+              <input id="use-detector" type="checkbox" checked />
+              <span>Автопоиск предметов (OWL-ViT + VGGT)</span>
+            </label>
+          </details>
+        </section>
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btn-generate-sidebar" class="btn btn-primary btn-block" type="button">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5 4 1.8 6-4.8-3.4-4.8 3.4 1.8-6-5-4 6.1-1.9Z"/></svg>
+          Создать дизайн
+        </button>
+        <button id="btn-stop-sidebar" class="btn btn-danger btn-block hidden" style="margin-top:6px;" type="button">Стоп и сбросить память</button>
+        <div id="global-status-box" class="hint-banner hidden" style="margin-top:8px; margin-bottom:0;"></div>
+      </div>
+    </aside>
+
+    <!-- Основная рабочая область -->
+    <section class="workspace">
+      <div id="workspace-progress-bar" class="workspace-progress-bar hidden" role="status" aria-live="polite">
+        <div style="flex:1; min-width:0; display:flex; flex-direction:column; gap:5px;">
+          <div class="inline-row" style="min-width:0; gap:10px; justify-content:space-between;">
+            <div class="inline-row" style="min-width:0; gap:8px;">
+              <span class="studio-spinner"></span>
+              <span id="workspace-progress-text" class="progress-title-text">Выполнение операции...</span>
+            </div>
+            <div class="inline-row" style="flex-shrink:0; gap:6px;">
+              <span id="workspace-progress-pct" class="pill" style="font-size:11px;">0%</span>
+              <span id="workspace-progress-eta" class="pill" style="font-size:11px;">Оценка: —</span>
+            </div>
+          </div>
+          <div id="workspace-progress-track" class="workspace-progress-track">
+            <div id="workspace-progress-fill" class="workspace-progress-fill" style="width:0%;"></div>
+          </div>
+        </div>
+        <div class="inline-row" style="flex-shrink:0; gap:8px;">
+          <span id="workspace-progress-timer" class="pill accent">00:00</span>
+          <button id="btn-workspace-stop" class="btn btn-danger btn-sm" type="button">Стоп</button>
+        </div>
+      </div>
+
+      <!-- TAB 1: Фото/видео, промпт и мудборд стилей -->
+      <div id="tab-setup" class="tab-panel">
+        <!-- Компактная 2-строчная glass-полоса паспорта комнаты: все главные настройки сразу под рукой -->
+        <div class="passport-strip">
+          <div class="passport-row">
+            <div class="passport-group">
+              <span class="passport-lbl">Комната</span>
+              <select id="quick-room-type" style="width:185px; padding:5px 8px; font-size:12.4px;">
+                <option value="✨ Авто (определить по фото и тексту)" selected>Авто (по фото и тексту)</option>
+                <option value="Гостиная">Гостиная</option>
+                <option value="Кухня-гостиная (европланировка)">Кухня-гостиная</option>
+                <option value="Спальня">Спальня</option>
+                <option value="Кабинет / Домашний офис">Кабинет / Офис</option>
+                <option value="Детская комната">Детская</option>
+                <option value="Прихожая / Коридор">Прихожая / Коридор</option>
+                <option value="Ванная комната">Ванная</option>
+                <option value="Лоджия / Балкон / Веранда">Лоджия / Балкон</option>
+              </select>
+            </div>
+            <div class="passport-group">
+              <span class="passport-lbl">Ш</span>
+              <input id="quick-width-m" class="passport-dim-input" type="number" min="1" max="30" step="0.1" value="3.2" aria-label="Ширина комнаты" />
+              <span class="passport-lbl">×</span>
+              <span class="passport-lbl">Д</span>
+              <input id="quick-length-m" class="passport-dim-input" type="number" min="1" max="30" step="0.1" value="4.2" aria-label="Длина комнаты" />
+              <span class="passport-lbl">×</span>
+              <span class="passport-lbl">В</span>
+              <input id="quick-ceiling-h" class="passport-dim-input" type="number" min="2" max="6" step="0.1" value="2.7" aria-label="Высота потолка" />
+              <span id="quick-area-badge" class="pill accent mono" style="font-size:11.5px; padding:4px 9px;">13.4 м²</span>
+            </div>
+            <div class="seg-pills-row" data-quick-seg="budget-tier">
+              <button type="button" class="seg-pill-btn" data-pill-val="Эконом (практичный ремонт)">Эконом</button>
+              <button type="button" class="seg-pill-btn active" data-pill-val="Стандарт (цена/качество)">Стандарт</button>
+              <button type="button" class="seg-pill-btn" data-pill-val="Премиум (индивидуальный столярный проект)">Премиум</button>
+            </div>
+            <div class="seg-pills-row" data-quick-seg="light-type">
+              <button type="button" class="seg-pill-btn" data-pill-val="Много естественного света">Светлая</button>
+              <button type="button" class="seg-pill-btn active" data-pill-val="Умеренное освещение">Умеренная</button>
+              <button type="button" class="seg-pill-btn" data-pill-val="Затемнённое помещение / север">Тёмная</button>
+            </div>
+            <button id="btn-open-passport-drawer" class="btn btn-sm" style="margin-left:auto;" type="button" title="Движок SD, Seed, сохранённые Seed, Steps / CFG / ControlNet">
+              <svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>
+              Параметры AI / Pro
+            </button>
+          </div>
+          <div class="passport-row passport-row-sub">
+            <div class="passport-group">
+              <span class="passport-lbl">Режим</span>
+              <div class="seg-pills-row" data-quick-mode-bar>
+                <button type="button" class="seg-pill-btn active" data-quick-mode="full_design">С нуля</button>
+                <button type="button" class="seg-pill-btn" data-quick-mode="redesign">Бережный</button>
+              </div>
+            </div>
+            <div class="passport-group">
+              <label for="window-wall" class="passport-lbl" style="margin:0;">Окно</label>
+              <select id="window-wall" style="width:146px; padding:4px 7px; font-size:12px;">
+                <option value="✨ Авто (по съёмке)" selected>Авто (по съёмке)</option>
+                <option value="Сверху (Север)">Дальняя (Север)</option>
+                <option value="Снизу (Юг)">Ближняя (Юг)</option>
+                <option value="Слева (Запад)">Левая (Запад)</option>
+                <option value="Справа (Восток)">Правая (Восток)</option>
+              </select>
+            </div>
+            <div class="passport-group">
+              <label for="door-wall" class="passport-lbl" style="margin:0;">Дверь</label>
+              <select id="door-wall" style="width:146px; padding:4px 7px; font-size:12px;">
+                <option value="✨ Авто (по съёмке)" selected>Авто (по съёмке)</option>
+                <option value="Сверху (Север)">Дальняя (Север)</option>
+                <option value="Снизу (Юг)">Ближняя (Юг)</option>
+                <option value="Слева (Запад)">Левая (Запад)</option>
+                <option value="Справа (Восток)">Правая (Восток)</option>
+              </select>
+            </div>
+            <div class="passport-group" style="margin-left:auto;">
+              <label class="radio-pill" style="padding:4px 9px; font-size:11.8px;" title="Опционально: автоопределение габаритов по фото/видео (по умолчанию отключено)">
+                <input id="auto-dims-toggle" type="checkbox" />
+                <span>Авто по съёмке</span>
+              </label>
+              <button id="btn-estimate-dims" class="btn btn-sm" type="button" style="padding:4px 10px; font-size:11.8px;" title="Оценить габариты комнаты по загруженным фото или кадрам">
+                <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+                Оценить
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="setup-top-grid">
+          <div class="card">
+            <div class="card-title">
+              <span>
+                <span class="card-ico-badge"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg></span>
+                Ракурсы комнаты (1 или N фото / видео)
+              </span>
+              <button id="btn-open-guide" class="btn btn-sm" type="button">Схема съёмки</button>
+            </div>
+
+            <div class="seg-bar">
+              <button class="seg-btn active" data-media-mode="photos" type="button">Фотографии</button>
+              <button class="seg-btn" data-media-mode="video" type="button">Видео-обзор</button>
+              <button class="seg-btn" data-media-mode="none" type="button">Без фото (текст)</button>
+            </div>
+
+            <div id="panel-media-photos" class="upload-box">
+              <div class="dropzone-icon">
+                <svg class="ico" style="width:18px;height:18px;" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+              </div>
+              <div style="font-size:12.3px; color:var(--text-muted); margin-bottom:8px;">
+                Перетащите <b>1 фото</b> (2.5D) или <b>6–10+ фото по кругу</b> (можно вертикально 0.5x в малых комнатах)
+              </div>
+              <div class="inline-row" style="justify-content:center; flex-wrap:wrap;">
+                <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+                  Выбрать фото
+                  <input id="photo-upload-input" type="file" accept="image/*" multiple class="hidden" />
+                </label>
+                <button id="btn-open-guided-camera" class="btn btn-sm" type="button" title="Встроенная камера с уровнем горизонта, подсказкой поворота и нахлёстом 360°">
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>
+                  Умная съёмка 360°
+                </button>
+                <label class="btn btn-sm" style="cursor:pointer;" title="Быстрый снимок через системную камеру устройства">
+                  Камера (файл)
+                  <input id="photo-camera-input" type="file" accept="image/*" capture="environment" class="hidden" />
+                </label>
+              </div>
+            </div>
+
+            <div id="panel-media-video" class="upload-box hidden">
+              <div style="font-size:12.2px; color:var(--text-muted); margin-bottom:8px;">
+                Перетащите или запишите плавное круговое видео (<b>15–25 сек</b>): сервер извлечёт до 12 чётких кадров.
+              </div>
+              <div class="inline-row" style="justify-content:center; flex-wrap:wrap;">
+                <label class="btn btn-sm" style="cursor:pointer;">
+                  Выбрать видео
+                  <input id="video-upload-input" type="file" accept="video/*" class="hidden" />
+                </label>
+                <button id="btn-open-guided-video" class="btn btn-sm" type="button" title="Записать круговое видео 20–25 сек с контролем скорости поворота">Записать с гидом
+                </button>
+                <span id="video-file-name" style="font-size:11.5px; color:var(--text-muted); max-width:120px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">Файл не выбран</span>
+                <select id="video-frames-count" style="width:110px;">
+                  <option value="4">4 кадра</option>
+                  <option value="6">6 кадров</option>
+                  <option value="8" selected>8 кадров</option>
+                  <option value="10">10 кадров</option>
+                  <option value="12">12 кадров</option>
+                </select>
+                <button id="btn-upload-video" class="btn btn-primary btn-sm" type="button">Извлечь кадры</button>
+              </div>
+            </div>
+
+            <div id="panel-media-none" class="upload-box hidden" style="font-size:12.5px; color:var(--text-muted);">
+              Генерация интерьера по текстовому описанию комнаты и выбранным стилям без исходного фото.
+            </div>
+
+            <div id="views-selection-bar" class="hidden" style="margin-top:8px;">
+              <div class="inline-row" style="justify-content:space-between; flex-wrap:wrap;">
+                <div class="inline-row">
+                  <button id="btn-select-all-views" class="btn btn-sm" type="button">Все</button>
+                  <button id="btn-select-first-view" class="btn btn-sm" type="button">Только 1-й</button>
+                  <button id="btn-clear-views" class="btn btn-sm" type="button">Сброс</button>
+                </div>
+                <span id="views-hint-badge" class="pill warn">Нет выбранных ракурсов</span>
+              </div>
+              <div id="views-grid" class="views-grid"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">
+              <span>
+                <span class="card-ico-badge"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></span>
+                Ваше видение и запуск
+              </span>
+              <span class="pill mono" style="font-size:11px; padding:2px 8px;">RU / EN</span>
+            </div>
+
+            <div class="field">
+              <label for="custom-prompt">Описание концепции (приоритетно в режиме «Без стиля»)</label>
+              <textarea id="custom-prompt" rows="3" placeholder="Например: светлые бежевые стены, мягкий изумрудный диван, тёплая LED-подсветка и дубовый пол..."></textarea>
+            </div>
+            <div class="prompt-chips-row">
+              <button class="btn btn-sm" type="button" data-prompt-chip="тёплый дуб и лён">+ Тёплый дуб</button>
+              <button class="btn btn-sm" type="button" data-prompt-chip="скрытая LED-подсветка 3000K">+ LED 3000K</button>
+              <button class="btn btn-sm" type="button" data-prompt-chip="рабочее место у окна">+ Рабочий стол</button>
+              <button class="btn btn-sm" type="button" data-prompt-chip="плотные шторы в пол">+ Шторы в пол</button>
+            </div>
+            <div class="field">
+              <label for="wishes-input">Особые пожелания (мебель, техника, сценарии)</label>
+              <textarea id="wishes-input" rows="2" placeholder="Например: рабочее место у окна, место для котика, большой шкаф-купе..."></textarea>
+            </div>
+
+            <div id="no-style-hint-banner" class="hint-banner" style="font-size:11.6px; padding:7px 10px; margin-top:auto;">
+              Загрузка подсказки по стилям...
+            </div>
+            <div id="generate-eta-hint" style="font-size:11.6px; color:var(--text-muted); margin-top:6px; line-height:1.35;">
+              Оценка ожидания: ~1–2 мин (зависит от числа ракурсов, стилей и прогрева модели).
+            </div>
+
+            <div class="inline-row" style="gap:8px; margin-top:8px;">
+              <button id="btn-stop-main" class="btn btn-danger hidden" type="button">Стоп</button>
+              <button id="btn-generate-main" class="btn btn-primary btn-block" style="padding:11px 16px; font-size:13.8px;" type="button">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5 4 1.8 6-4.8-3.4-4.8 3.4 1.8-6-5-4 6.1-1.9Z"/></svg>
+                Сгенерировать выбранные варианты
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title" style="flex-wrap:wrap;">
+            <span>
+              <svg class="ico" viewBox="0 0 24 24"><circle cx="13.5" cy="6.5" r=".5"/><circle cx="17.5" cy="10.5" r=".5"/><circle cx="8.5" cy="7.5" r=".5"/><circle cx="6.5" cy="12.5" r=".5"/><path d="M12 2C6.5 2 2 6.5 2 12s4.5 10 10 10c.9 0 1.6-.7 1.6-1.6 0-.4-.2-.8-.4-1.1-.3-.3-.4-.7-.4-1.1 0-.9.7-1.6 1.6-1.6H16c3.3 0 6-2.7 6-6 0-5.2-4.5-8.6-10-8.6Z"/></svg>
+              Стиль интерьера (<span id="selected-styles-count">выбрано: 1</span>)
+            </span>
+            <div class="inline-row" style="flex-wrap:wrap; gap:6px;">
+              <div id="style-filter-bar" class="seg-bar" style="padding:2px;">
+                <button class="seg-btn active" data-style-filter="all" type="button">Все</button>
+                <button class="seg-btn" data-style-filter="light" type="button">Светлые</button>
+                <button class="seg-btn" data-style-filter="modern" type="button">Современные</button>
+                <button class="seg-btn" data-style-filter="classic" type="button">Уют и классика</button>
+              </div>
+              <button id="btn-quick-no-style" class="btn btn-sm" type="button">Без стиля</button>
+              <button id="btn-quick-popular-styles" class="btn btn-sm" type="button">Топ-3</button>
+              <button id="btn-clear-styles" class="btn btn-sm" type="button">Сбросить</button>
+            </div>
+          </div>
+
+          <div id="styles-grid" class="styles-grid"></div>
+        </div>
+      </div>
+
+      <!-- TAB 2: Сгенерированные варианты + выбор активного стиля + масштаб + скачать -->
+      <div id="tab-results" class="tab-panel hidden">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="results-toolbar">
+            <div>
+              <div style="font-size:12px; color:var(--text-muted); margin-bottom:4px; font-weight:600;">
+                Активный вариант стиля (для 3D-студии, чертежа и отчёта):
+              </div>
+              <div id="active-variant-bar" class="inline-row" style="flex-wrap:wrap;">
+                <span class="pill">Варианты ещё не сгенерированы</span>
+              </div>
+            </div>
+
+            <div class="inline-row" style="flex-wrap:wrap; gap:10px;">
+              <div>
+                <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:3px; font-weight:600;">
+                  Масштаб галереи:
+                </div>
+                <div class="seg-bar" id="zoom-controls">
+                  <button class="seg-btn" data-zoom="s" type="button">S</button>
+                  <button class="seg-btn active" data-zoom="m" type="button">M</button>
+                  <button class="seg-btn" data-zoom="l" type="button">L</button>
+                  <button class="seg-btn" data-zoom="xl" type="button">XL</button>
+                </div>
+              </div>
+              <button id="btn-download-design-zip" class="btn btn-primary btn-sm" type="button" title="Скачать все готовые рендеры, 2D-чертёж, смету и PDF в одном ZIP-архиве">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                Скачать весь дизайн (.zip)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div id="variants-container" class="zoom-m">
+          <div class="card" style="color:var(--text-muted);">
+            Пока нет сгенерированных рендеров. Настройте помещение, выберите стиль на вкладке 1 и нажмите «Создать дизайн».
+          </div>
+        </div>
+
+        <div id="layout-variants-gallery" class="card hidden" style="margin-top:14px;">
+          <div id="layout-catalog-card">
+            <div class="card-title" style="flex-wrap:wrap; gap:8px;">
+              <span>
+                <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="12" cy="12" r="3"/></svg>
+                Каталог ракурсов по 3D-расстановке <span id="layout-catalog-count" class="pill accent">0</span>
+              </span>
+              <div class="inline-row" style="flex-wrap:wrap; gap:6px;">
+                <button id="btn-catalog-upscale-all" class="btn btn-sm" type="button" title="Выполнить Hires-апскейл сразу всех ракурсов текущего каталога">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5 4 1.8 6-4.8-3.4-4.8 3.4 1.8-6-5-4 6.1-1.9Z"/></svg>
+                  Апскейл всего каталога
+                </button>
+                <button id="btn-catalog-select-all-pdf" class="btn btn-sm" type="button" title="Отметить все ракурсы для включения в PDF">Все в PDF</button>
+                <button id="btn-catalog-select-none-pdf" class="btn btn-sm" type="button" title="Снять отметку «В PDF» со всех ракурсов">Снять все</button>
+                <button id="btn-open-collage-modal" class="btn btn-sm" type="button" title="Собрать презентационный коллаж высокого разрешения из выбранных ракурсов">
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                  Собрать коллаж
+                </button>
+                <button id="btn-goto-pdf-builder" class="btn btn-primary btn-sm" type="button" title="Перейти к выбору разделов и скачиванию PDF-альбома">
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6"/></svg>
+                  К сборке PDF
+                </button>
+              </div>
+            </div>
+            <div id="results-catalog-bar" class="inline-row subtle-box" style="flex-wrap:wrap; gap:6px; margin-bottom:10px;">
+              <label for="results-catalog-select" style="margin:0; font-size:11.5px; color:var(--text-muted);">Каталог:</label>
+              <select id="results-catalog-select" style="min-width:160px; max-width:260px; padding:3px 6px; font-size:12px;"></select>
+              <button id="btn-results-cat-new" class="btn btn-sm" type="button" title="Создать новый каталог в текущей сессии">＋ Новый</button>
+              <button id="btn-results-cat-rename" class="btn btn-sm" type="button" title="Переименовать выбранный каталог">Имя</button>
+              <button id="btn-results-cat-delete" class="btn btn-sm btn-danger" type="button" title="Удалить выбранный каталог" aria-label="Удалить каталог"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2"/></svg></button>
+            </div>
+            <div id="layout-catalog-grid" class="catalog-grid zoom-m"></div>
+            <div id="layout-collages-section" class="hidden" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+              <div style="font-size:12px; color:var(--text-muted); font-weight:600; margin-bottom:8px;">Собранные коллажи</div>
+              <div id="layout-collages-strip" class="catalog-grid zoom-s"></div>
+            </div>
+            <details class="collapsible" style="margin-top:10px;">
+              <summary style="font-size:11.5px; color:var(--text-muted);">Совместимый список рендеров 3D-расстановки</summary>
+              <div id="layout-variants-grid" class="variant-views-grid zoom-m"></div>
+            </details>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 3: Интерактивный редактор объекта (рамкой мышкой/пальцем + результат ДО/ПОСЛЕ) -->
+      <div id="tab-editor" class="tab-panel hidden">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="results-toolbar">
+            <div class="inline-row" style="flex-wrap:wrap;">
+              <span id="editor-active-style-badge" class="pill accent">Стиль: не выбран</span>
+              <select id="editor-view-select" style="width:180px;"></select>
+            </div>
+            <div class="inline-row">
+              <button id="btn-clear-mask" class="btn btn-sm" type="button">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+                Сбросить рамку
+              </button>
+              <button id="btn-undo-edit" class="btn btn-sm" type="button" disabled>
+                <svg class="ico" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+                Отменить (<span id="undo-count-badge">0</span>)
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="editor-layout">
+          <div class="card">
+            <div class="card-title">
+              <span>
+                <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="4 3"/></svg>
+                Выделите область мышкой прямо на рендере
+              </span>
+              <span id="mask-bbox-readout" class="pill">Рамка не выбрана</span>
+            </div>
+            <div class="mask-tool-bar">
+              <div class="inline-row" style="gap:5px; flex-wrap:wrap;">
+                <button id="btn-mask-tool-brush" class="btn btn-sm active" type="button" title="Свободная кисть для выделения">Кисть</button>
+                <button id="btn-mask-tool-eraser" class="btn btn-sm" type="button" title="Ластик по маске">Ластик</button>
+                <button id="btn-mask-tool-rect" class="btn btn-sm" type="button" title="Выделить прямоугольной рамкой">Рамка</button>
+              </div>
+              <label class="mask-brush-size-label" for="mask-brush-size">
+                <span>Размер кисти</span>
+                <input id="mask-brush-size" type="range" min="14" max="80" step="2" value="34" />
+                <b id="mask-brush-size-val">34px</b>
+              </label>
+            </div>
+            <div id="mask-canvas-outer">
+              <div id="mask-canvas-wrap" class="mask-canvas-wrap" style="position:relative;">
+                <img id="editor-base-img" alt="Рендер для редактирования" src="" class="hidden" />
+                <canvas id="mask-canvas"></canvas>
+                <div id="editor-busy-overlay" class="stage-busy-overlay hidden">
+                  <div class="stage-busy-card">
+                    <div class="studio-spinner lg"></div>
+                    <div id="editor-busy-title" class="stage-busy-title">Обработка изображения...</div>
+                    <div id="editor-busy-sub" class="stage-busy-sub">Идёт обновление области</div>
+                    <button id="btn-editor-overlay-stop" class="btn btn-danger btn-sm" type="button">Остановить</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="editor-empty-placeholder" style="padding:26px; text-align:center; color:var(--text-muted);">
+              Сначала сгенерируйте хотя бы один вариант дизайна на вкладке 1.
+            </div>
+
+            <div style="margin-top:12px;">
+              <div style="font-size:12px; color:var(--text-muted); font-weight:600;">
+                Или кликните по автоматически найденному объекту/зоне:
+              </div>
+              <div id="detected-zones-chips" class="zones-chips"></div>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title"><span>Перегенерация выделенной области</span></h2>
+
+            <div class="field form-grid-2">
+              <label class="radio-pill">
+                <input type="radio" name="edit-target" value="interior" checked />
+                <span>Интерьер / мебель</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="edit-target" value="exterior" />
+                <span>Экстерьер за окном</span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label>Быстрые действия:</label>
+              <div id="quick-edit-chips" class="quick-edit-chips">
+                <button class="zone-chip" type="button" data-quick-action="prompt" data-quick-prompt="стильное современное дизайнерское кресло или мебель в тон комнаты">Заменить мебель</button>
+                <button class="zone-chip" type="button" data-quick-action="erase">Убрать предмет (LaMa)</button>
+                <button class="zone-chip" type="button" data-quick-action="prompt" data-quick-prompt="спокойная матовая краска стен, тёплый серо-бежевый оттенок">Цвет стен</button>
+                <button class="zone-chip" type="button" data-quick-action="prompt" data-quick-prompt="натуральный дубовый паркет ёлочкой, матовый лак">Поменять пол</button>
+                <button class="zone-chip" type="button" data-quick-action="prompt" data-quick-prompt="плотные льняные шторы в пол нейтрального оттенка с лёгким тюлем">Заменить шторы</button>
+                <button class="zone-chip" type="button" data-quick-action="prompt" data-quick-prompt="тёплый уютный вечерний свет, мягкая архитектурная подсветка 2700K">Вечерний свет</button>
+                <button class="zone-chip" type="button" data-quick-action="prompt" data-quick-prompt="лаконичный декор: керамическая ваза, сухоцветы, минималистичный постер">Добавить декор</button>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="edit-preset-select">Быстрый шаблон замены</label>
+              <select id="edit-preset-select"></select>
+            </div>
+
+            <div class="field">
+              <label for="regen-prompt">Что сгенерировать внутри рамки (RU или EN)</label>
+              <textarea id="regen-prompt" placeholder="Например: уютное велюровое кресло с деревянными ножками или солнечный сосновый лес за окном"></textarea>
+            </div>
+
+            <div class="field">
+              <label for="regen-strength">Сила перерисовки: <b id="regen-strength-val">0.88</b></label>
+              <input id="regen-strength" type="range" min="0.4" max="1.0" step="0.02" value="0.88" />
+            </div>
+
+            <div class="form-grid-2 field">
+              <div>
+                <label for="regen-expand">Запас рамки (px): <b id="regen-expand-val">12</b></label>
+                <input id="regen-expand" type="range" min="0" max="40" step="2" value="12" />
+              </div>
+              <div>
+                <label for="regen-steps">Шаги: <b id="regen-steps-val">24</b></label>
+                <input id="regen-steps" type="range" min="10" max="40" step="2" value="24" />
+              </div>
+            </div>
+
+            <div class="inline-row" style="gap:8px; flex-wrap:wrap;">
+              <button id="btn-run-regen" class="btn btn-primary" style="flex:1 1 200px;" type="button">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M12 3l1.9 5.8L20 10.7l-5 4 1.8 6-4.8-3.4-4.8 3.4 1.8-6-5-4 6.1-1.9Z"/></svg>
+                Перегенерировать выбранное
+              </button>
+              <button id="btn-run-erase" class="btn" style="flex:0 1 auto;" type="button" title="Мгновенное удаление предмета с бесшовным восстановлением стен/пола через LaMa (~2с)">Убрать объект (LaMa)</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="regen-result-panel" class="card hidden" style="margin-top:14px;">
+          <div class="card-title">
+            <span>Результат точечной перегенерации</span>
+            <span id="regen-version-badge" class="pill ok">Версия #1</span>
+          </div>
+          <div class="regen-compare-grid">
+            <div class="regen-compare-card">
+              <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">ДО</div>
+              <img id="regen-before-img" alt="До правки" />
+            </div>
+            <div class="regen-compare-card">
+              <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">Маска области</div>
+              <img id="regen-mask-img" alt="Маска" />
+            </div>
+            <div class="regen-compare-card">
+              <div class="after-label-ok">ПОСЛЕ</div>
+              <img id="regen-after-img" alt="После правки" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 4: Объёмная 3D-сцена (из дизайна) + Интерактивный 3D-конструктор расстановки -->
+      <div id="tab-scene3d" class="tab-panel hidden">
+        <div class="card scene3d-topbar-card" style="margin-bottom:8px; padding:8px 12px;">
+          <div class="results-toolbar" style="gap:6px;">
+            <div class="inline-row" style="flex-wrap:wrap; gap:6px;">
+              <button id="btn-exit-3d-studio" class="btn btn-sm" type="button" title="Выйти из 3D-студии к вкладкам проекта">← К проекту</button>
+              <div class="seg-bar" id="scene3d-mode-bar">
+                <button class="seg-btn active" data-3d-mode="constructor" type="button">Техсцена / Расстановка</button>
+                <button class="seg-btn hidden experimental-3d-control" id="btn-mode-volumetric" data-3d-mode="volumetric" type="button" disabled title="Экспериментально: сначала запустите полный 3D-рендер по сцене">Готовый 3D-рендер</button>
+                <button class="seg-btn hidden experimental-3d-control" id="btn-mode-pano360" data-3d-mode="panorama360" type="button" disabled title="Экспериментально: бесшовный сферический 360° фотореал-тур">360° Фотореал-тур</button>
+              </div>
+              <div class="seg-bar hidden" id="scene3d-source-bar" title="Переключение между 3D-рендером дизайна и 3D-рендером расстановки">
+                <button class="seg-btn active" id="btn-3d-src-photo" data-3d-source="photo" type="button">Из дизайна</button>
+                <button class="seg-btn" id="btn-3d-src-layout" data-3d-source="layout" type="button">Из расстановки</button>
+              </div>
+              <span id="scene3d-active-style" class="pill accent">Активный вариант: не выбран</span>
+              <span id="scene3d-active-engine" class="pill" title="Активный движок и модель генерации для 3D-сцены">SD 1.5 + IP-Adapter (epiCRealism)</span>
+            </div>
+            <div class="inline-row" style="flex-wrap:wrap; gap:6px;">
+              <button id="btn-3d-build-from-views" class="btn btn-primary btn-sm hidden" type="button" title="Выбрать ракурсы дизайна для распознавания мебели и наполнения техсцены">Наполнить из ракурсов</button>
+              <button id="btn-3d-reset-cam" class="btn btn-sm" type="button">Сброс</button>
+              <button id="btn-3d-top-view" class="btn btn-sm" type="button">Сверху</button>
+              <button id="btn-3d-toggle-dock" class="btn btn-sm" type="button" title="Открыть или скрыть панель инструментов и каталога мебели">Инструменты и мебель</button>
+              <button id="btn-3d-fullscreen" class="btn btn-sm" type="button" title="Переключить полноэкранную 3D-среду (Esc для выхода)">
+                <svg class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+                На весь экран
+              </button>
+              <button id="btn-back-to-tech-scene" class="btn btn-sm hidden" type="button" title="Вернуться в техсцену для правки расстановки">К техсцене</button>
+              <a id="btn-download-pano360" class="btn btn-sm hidden" download="panorama_360.png" title="Скачать бесшовную 360° панораму">Скачать 360°</a>
+              <button id="btn-upscale-3d-scene" class="btn btn-sm hidden" type="button" title="Повысить резкость и разрешение 3D-сцены / 360°-сферы (тайловый Hires без мыла и лесенок)">Апскейл 3D (Hires)</button>
+              <button id="btn-load-3d" class="btn btn-primary btn-sm hidden" type="button" title="Перегенерировать 3D-рендер по актуальной техсцене">Обновить 3D-рендер</button>
+            </div>
+          </div>
+
+          <div id="volumetric-toolbar" class="results-toolbar hidden" style="margin-top:6px; padding-top:6px; border-top:1px solid var(--border); gap:6px;">
+            <div class="inline-row" style="flex-wrap:wrap;">
+              <div id="scene3d-views-bar" class="inline-row" style="flex-wrap:wrap;"></div>
+              <label style="font-size:12px; color:var(--text-muted); display:inline-flex; align-items:center; gap:6px;">
+                Глубина рельефа:
+                <input id="vol-depth-scale" type="range" min="0.5" max="1.8" step="0.05" value="1.15" style="width:95px;" />
+              </label>
+              <label class="radio-pill" style="padding:4px 9px; font-size:12px;">
+                <input id="vol-box-select-toggle" type="checkbox" />
+                <span>Выделять рамкой в 3D (или Shift+мышь)</span>
+              </label>
+              <label class="radio-pill" style="padding:4px 9px; font-size:12px;" title="Фотореалистичная 3D-сцена на базе AI-рендера и запечённых текстур комнаты (отключите для простого PBR-макета).">
+                <input id="vol-proj-overlay-toggle" type="checkbox" />
+                <span>Фотореал-3D (из AI-рендера)</span>
+              </label>
+              <button id="btn-vol-upgrade-360" class="btn btn-primary btn-sm hidden" type="button" title="Дорисовать оставшиеся стены комнаты на 360° последовательным AI-инпейнтингом">Дорисовать 360°</button>
+              <span id="vol-stale-render-pill" class="pill warn hidden" style="font-size:11px;">Расстановка изменена — нажмите «Обновить 3D-рендер»</span>
+            </div>
+            <div id="vol-picked-bar" class="inline-row hidden" style="flex-wrap:wrap;">
+              <span id="vol-picked-label" class="pill ok">Область выбрана</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="scene3d-main-grid" class="scene3d-grid with-side with-constructor">
+          <div class="card" style="padding:10px;">
+            <div class="scene3d-stage-wrap">
+              <div id="scene3d-canvas-host" class="scene3d-host">
+                <div style="padding:28px; color:var(--text-muted);">
+                  Сгенерируйте вариант или переключитесь в «Конструктор расстановки», чтобы прикинуть мебель и сделать визуализацию.
+                </div>
+              </div>
+              <div id="scene3d-ruler-pill" class="scene3d-ruler-pill hidden">До стен: —</div>
+              <canvas id="vol-rect-overlay" class="vol-rect-overlay hidden"></canvas>
+              <div id="scene3d-hud-float" class="scene3d-hud-float">
+                <button id="btn-hud-reset" class="btn btn-sm" type="button" title="Сброс камеры">Сброс</button>
+                <button id="btn-hud-top" class="btn btn-sm" type="button" title="Вид сверху">Сверху</button>
+                <button id="btn-hud-yaw-left" class="btn btn-sm" type="button" title="Повернуть камеру на месте влево (Q)">↺ Влево</button>
+                <button id="btn-hud-yaw-right" class="btn btn-sm" type="button" title="Повернуть камеру на месте вправо (E)">↻ Вправо</button>
+                <button id="btn-hud-fullscreen" class="btn btn-sm" type="button" title="На весь экран (Esc)">Экран</button>
+                <button id="btn-hud-snap" class="btn btn-sm hidden" type="button" title="Магнитное прилипание мебели к стенам">Магнит: ВКЛ</button>
+                <button id="btn-hud-undo" class="btn btn-sm hidden" type="button" title="Отменить последнее действие в расстановке (Ctrl+Z)" disabled>Отменить</button>
+                <button id="btn-hud-dup" class="btn btn-sm hidden" type="button" title="Дублировать выбранный объект (Ctrl+D)" disabled>Дубль</button>
+              </div>
+              <div id="hud-move-pad" class="hud-move-pad" aria-label="Движение по сцене">
+                <div class="hud-pad-cross">
+                  <button class="hud-pad-btn up" data-move="forward" type="button" title="Вперёд (W)">▲</button>
+                  <button class="hud-pad-btn left" data-move="left" type="button" title="Влево (A)">◀</button>
+                  <button class="hud-pad-btn down" data-move="backward" type="button" title="Назад (S)">▼</button>
+                  <button class="hud-pad-btn right" data-move="right" type="button" title="Вправо (D)">▶</button>
+                </div>
+                <div class="hud-pad-vert">
+                  <button class="hud-pad-btn" data-move="up" type="button" title="Выше (Space / PageUp)">↑</button>
+                  <button class="hud-pad-btn" data-move="down" type="button" title="Ниже (C / Shift / PageDown)">↓</button>
+                </div>
+              </div>
+              <div id="scene3d-busy-overlay" class="stage-busy-overlay hidden">
+                <div class="stage-busy-card">
+                  <div class="studio-spinner lg"></div>
+                  <div id="scene3d-busy-title" class="stage-busy-title">Пересборка 3D-сцены...</div>
+                  <div id="scene3d-busy-sub" class="stage-busy-sub">Подождите, выполняется обработка на GPU/CPU</div>
+                  <div class="inline-row" style="gap:8px;">
+                    <span id="scene3d-busy-timer" class="pill accent">00:00</span>
+                    <button id="btn-scene3d-overlay-stop" class="btn btn-danger btn-sm" type="button">Остановить</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+            <div id="scene3d-meta" style="margin-top:8px; font-size:12px; color:var(--text-muted);">
+              Навигация: ПКМ — поворот на месте • Колесо — зум • W/A/S/D — шаг • Space / C — выше/ниже • Ctrl+Z — отмена • Del — удалить.
+            </div>
+          </div>
+
+          <!-- Модальное окно выбора ракурсов для наполнения техсцены (OWL-ViT запускается только по кнопке!) -->
+          <div id="tech-scene-builder-modal" class="tech-builder-backdrop hidden">
+            <div class="tech-builder-card card">
+              <div class="card-title" style="margin-bottom:8px;">
+                <span>Наполнение технической 3D-сцены из дизайна</span>
+                <button id="btn-close-tech-builder" class="btn btn-sm" type="button" title="Закрыть окно" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+              </div>
+              <div class="hint-banner" style="font-size:12px; margin-bottom:10px;">
+                Отметьте ракурсы дизайна, по которым нужно распознать мебель и наполнить сцену. <b>Снимите галочки с кадров, где через проём видна соседняя комната или лишняя мебель</b>, чтобы она не попадала в техсцену.
+              </div>
+              <div class="inline-row" style="justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+                <div class="inline-row" style="gap:6px;">
+                  <button id="btn-tb-select-all" class="btn btn-sm" type="button">Выбрать все</button>
+                  <button id="btn-tb-select-none" class="btn btn-sm" type="button">Снять все</button>
+                </div>
+                <span id="tb-selected-count" class="pill accent">Выбрано ракурсов: 0</span>
+              </div>
+              <div id="tech-builder-views-grid" class="tech-builder-grid"></div>
+              <div class="inline-row" style="justify-content:flex-end; flex-wrap:wrap; gap:8px; margin-top:12px;">
+                <button id="btn-run-empty-tech-scene" class="btn" type="button" title="Создать чистую коробку комнаты с текстурами дизайна без автоматической мебели">Пустая комната (вручную)</button>
+                <button id="btn-run-build-tech-scene" class="btn btn-primary" type="button">Распознать мебель и собрать техсцену</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="scene3d-side-dock" style="display:flex; flex-direction:column; gap:8px;">
+            <div class="seg-bar hidden" id="vol-dock-tabs" style="width:100%;">
+              <button class="seg-btn active" id="btn-vol-dock-edit" data-vol-dock="edit" type="button">Редактор сцены и света</button>
+              <button class="seg-btn" id="btn-vol-dock-ai" data-vol-dock="ai" type="button">AI-перегенерация в 3D</button>
+            </div>
+          <aside id="volumetric-editor-panel" class="card hidden">
+            <h2 class="card-title" style="flex-wrap:wrap; gap:6px;">
+              <span>Перегенерация прямо в 3D</span>
+              <button id="btn-vol-undo" class="btn btn-sm" style="white-space:nowrap;" type="button" disabled>↩Отменить (<span id="vol-undo-count">0</span>)</button>
+            </h2>
+
+            <div id="vol-picked-summary" class="hint-banner" style="margin-bottom:10px; font-size:12.5px;">
+              Кликните по объекту в 3D (или удерживайте <b>Shift + мышь</b>, чтобы обвести область рамкой прямо на 3D-сцене).
+            </div>
+
+            <div class="field form-grid-2">
+              <label class="radio-pill">
+                <input type="radio" name="vol-edit-target" value="interior" checked />
+                <span>Интерьер</span>
+              </label>
+              <label class="radio-pill">
+                <input type="radio" name="vol-edit-target" value="exterior" />
+                <span>За окном</span>
+              </label>
+            </div>
+
+            <div class="field">
+              <label for="vol-edit-preset">Быстрый шаблон</label>
+              <select id="vol-edit-preset"></select>
+            </div>
+
+            <div class="field">
+              <label for="vol-regen-prompt">Что сгенерировать в 3D-области (RU или EN)</label>
+              <textarea id="vol-regen-prompt" placeholder="Например: круглый деревянный столик с вазой или мягкое велюровое кресло"></textarea>
+            </div>
+
+            <div class="field">
+              <label for="vol-regen-strength">Сила перерисовки: <b id="vol-regen-strength-val">0.88</b></label>
+              <input id="vol-regen-strength" type="range" min="0.4" max="1.0" step="0.02" value="0.88" />
+            </div>
+
+            <div class="inline-row" style="gap:8px; flex-wrap:wrap;">
+              <button id="btn-vol-run-regen" class="btn btn-primary" style="flex:1 1 180px;" type="button">Перегенерировать в 3D
+              </button>
+              <button id="btn-vol-erase" class="btn" style="flex:0 1 auto;" type="button" title="Мгновенно убрать выделенный предмет через Big-LaMa (~2с)">Убрать (LaMa)
+              </button>
+            </div>
+
+            <div style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
+              <label class="radio-pill" style="font-size:11.8px;" title="Включает реконструкцию геометрии предметов из фото через нейросеть TripoSR (по умолчанию ставятся ровные модели из каталога)">
+                <input id="vol-use-triposr" type="checkbox" />
+                <span>TripoSR-форма предметов по фото (эксперимент)</span>
+              </label>
+            </div>
+            <div style="margin-top:8px; font-size:11.8px; color:var(--text-muted);">
+              Совет по полноте 3D: 3 вертикальных фото охватывают лишь ~135° комнаты; для круговой сцены 360° лучше 4–6 горизонтальных (или 0.5x широких) фото или 10–15 сек видео.
+            </div>
+          </aside>
+
+          <aside id="constructor-panel" class="card">
+            <h2 class="card-title">
+              <span>Техническая 3D-сцена (.glb)</span>
+              <button id="btn-layout-reset" class="btn btn-sm" type="button" title="Вернуть исходную схему">Сброс</button>
+            </h2>
+
+            <div id="dock-section-tabs" class="dock-mini-tabs" role="tablist" aria-label="Разделы 3D-панели">
+              <button class="dock-mini-tab active" data-dock-filter="all" type="button">Всё</button>
+              <button class="dock-mini-tab" data-dock-filter="furniture" type="button">Мебель</button>
+              <button class="dock-mini-tab" data-dock-filter="camera" type="button">Камера</button>
+              <button class="dock-mini-tab" data-dock-filter="render" type="button">Рендер</button>
+            </div>
+
+            <div data-dock-group="furniture">
+            <div class="inline-row" style="flex-wrap:wrap; margin-bottom:8px; gap:6px;">
+              <div class="seg-bar" id="gizmo-mode-bar">
+                <button class="seg-btn active" id="btn-gizmo-translate" data-gizmo="translate" type="button">Двигать (G)</button>
+                <button class="seg-btn" id="btn-gizmo-rotate" data-gizmo="rotate" type="button">Крутить (R)</button>
+              </div>
+              <button class="btn btn-sm" id="btn-xray-mode" type="button" title="Полупрозрачность мебели для выбора скрытых предметов">Рентген</button>
+            </div>
+
+            <div class="inline-row" style="flex-wrap:wrap; margin-bottom:8px; gap:6px;">
+              <div class="seg-bar" id="tex-mode-bar" style="width:100%;" title="Выбор материалов в технической сцене и при 3D-рендере">
+                <button class="seg-btn active" id="btn-tex-design" data-tex-mode="design" type="button">Текстуры из дизайна</button>
+                <button class="seg-btn" id="btn-tex-tech" data-tex-mode="technical" type="button">Технические текстуры</button>
+              </div>
+            </div>
+
+            <div class="inline-row" style="gap:6px; margin-bottom:6px; align-items:center; flex-wrap:wrap;" title="Форма комнаты в техсцене">
+              <label for="constructor-room-shape" style="margin:0; font-size:12px; color:var(--text-muted); white-space:nowrap;">Форма:</label>
+              <select id="constructor-room-shape" style="flex:1; padding:3px 6px; font-size:11.5px;">
+                <option value="rect" selected>Прямоугольная</option>
+                <option value="l_shape">Г-образная</option>
+                <option value="niche">С карманом / нишей</option>
+                <option value="bay">С эркером</option>
+                <option value="rounded">Скруглённые углы</option>
+                <option value="custom">Свой контур…</option>
+              </select>
+              <button id="btn-open-polygon-editor" class="btn btn-sm" type="button" title="Открыть 2D-редактор вершин стен">Контур</button>
+            </div>
+
+            <div class="inline-row" style="gap:6px; margin-bottom:6px; align-items:center; flex-wrap:wrap;" title="Габариты комнаты в техсцене (поддерживается откат Ctrl+Z)">
+              <label for="constructor-width-m" style="margin:0; font-size:12px; color:var(--text-muted); white-space:nowrap;">Ш×Д (м):</label>
+              <input id="constructor-width-m" type="number" min="1.2" max="18.0" step="0.1" value="3.2" style="width:62px;" title="Ширина комнаты (м)" />
+              <span style="font-size:11px; color:var(--text-muted);">×</span>
+              <input id="constructor-length-m" type="number" min="1.2" max="18.0" step="0.1" value="4.2" style="width:62px;" title="Длина комнаты (м)" />
+              <span id="constructor-area-badge" class="pill" style="font-size:11px; padding:2px 7px; margin-left:auto;">13.4 м²</span>
+            </div>
+
+            <div class="inline-row" style="gap:8px; margin-bottom:8px; align-items:center;">
+              <label for="constructor-ceiling-h" style="margin:0; font-size:12px; color:var(--text-muted); white-space:nowrap;">Потолок (м):</label>
+              <input id="constructor-ceiling-range" type="range" min="2.0" max="5.0" step="0.05" value="2.7" style="flex:1;" />
+              <input id="constructor-ceiling-h" type="number" min="2.0" max="5.0" step="0.05" value="2.7" style="width:68px;" />
+            </div>
+
+            <div class="inline-row" style="gap:8px; margin-bottom:8px; align-items:center;" title="Общая динамическая освещённость 3D-сцены">
+              <label for="scene-brightness-range" style="margin:0; font-size:12px; color:var(--text-muted); white-space:nowrap;">Свет сцены:</label>
+              <input id="scene-brightness-range" type="range" min="0.35" max="1.90" step="0.05" value="1.00" style="flex:1;" />
+              <span id="scene-brightness-val" style="font-size:12px; min-width:34px; text-align:right; color:var(--accent);">1.0x</span>
+            </div>
+
+            <div id="constructor-pick-hint" class="pill hidden" style="margin-bottom:8px; width:100%; justify-content:center;"></div>
+
+            <div class="field">
+              <details class="collapsible subtle-box" style="margin-bottom:8px;">
+                <summary style="font-size:11.6px; font-weight:600; color:var(--text-secondary);">Быстрый шаблон комнаты</summary>
+                <div class="presets-bar" id="layout-presets-bar" style="margin-top:6px;">
+                  <button class="cat-pill" data-room-preset="living" type="button">Гостиная</button>
+                  <button class="cat-pill" data-room-preset="bedroom" type="button">Спальня</button>
+                  <button class="cat-pill" data-room-preset="studio" type="button">Студия</button>
+                  <button class="cat-pill" data-room-preset="kitchen" type="button">Кухня</button>
+                </div>
+              </details>
+              <label>Добавить 3D-объект:</label>
+              <div class="palette-toolbar">
+                <input id="palette-search" type="text" placeholder="Поиск мебели (диван, шкаф, торшер...)" />
+                <div id="palette-cats" class="palette-cats">
+                  <button class="cat-pill active" data-cat="all" type="button">Все</button>
+                  <button class="cat-pill" data-cat="living" type="button">Гостиная</button>
+                  <button class="cat-pill" data-cat="bedroom" type="button">Спальня</button>
+                  <button class="cat-pill" data-cat="kitchen" type="button">Кухня</button>
+                  <button class="cat-pill" data-cat="bath" type="button">Ванная</button>
+                  <button class="cat-pill" data-cat="hallway" type="button">Прихожая</button>
+                  <button class="cat-pill" data-cat="storage" type="button">Хранение</button>
+                  <button class="cat-pill" data-cat="decor" type="button">Свет/Декор</button>
+                </div>
+              </div>
+              <div id="layout-palette" class="layout-palette-structured"></div>
+            </div>
+            </div>
+
+            <div class="field" data-dock-group="camera">
+              <label>Ракурс камеры для AI-визуализации:</label>
+              <div class="inline-row" style="flex-wrap:wrap;">
+                <button class="btn btn-sm" id="btn-cam-door" type="button">От входа</button>
+                <button class="btn btn-sm" id="btn-cam-corner" type="button">Из угла</button>
+                <button class="btn btn-sm" id="btn-cam-overhead" type="button">Сверху</button>
+              </div>
+              <div class="field" style="margin-top:8px; display:flex; flex-direction:column; gap:5px;">
+                <label class="radio-pill">
+                  <input type="radio" name="layout-cam-mode" value="optimal" checked />
+                  <span>Лучший 3D-обзор комнаты (приоритет 3D)</span>
+                </label>
+                <label class="radio-pill">
+                  <input type="radio" name="layout-cam-mode" value="current" />
+                  <span>Строго с текущей позиции моей камеры</span>
+                </label>
+              </div>
+              <div class="inline-row" style="flex-wrap:wrap; margin-top:6px; gap:6px; align-items:center;">
+                <label class="radio-pill" style="padding:3px 7px; font-size:11px;" title="Фиксирует горизонт (pitch=0) при повороте камеры правой кнопкой мыши">
+                  <input id="cam-lock-horizon" type="checkbox" checked />
+                  <span>Горизонт</span>
+                </label>
+                <span style="font-size:10.6px; color:var(--text-muted);">ПКМ — поворот на месте • Space/C — высота</span>
+              </div>
+              <label class="radio-pill" style="margin-top:6px; font-size:11.3px;" title="Слегка корректирует слишком крутой или обрезанный угол камеры перед снятием Canny/Depth для более чистого рендера">
+                <input id="layout-cam-autocorrect" type="checkbox" checked />
+                <span>Автокоррекция угла для Canny</span>
+              </label>
+              <label class="radio-pill" style="margin-top:5px;">
+                <input id="layout-topdown-render" type="checkbox" />
+                <span>Рендер строго сверху (план-разрез)</span>
+              </label>
+              <details id="optics-panel" class="collapsible subtle-box" style="margin-top:7px;">
+                <summary style="font-size:11.5px; color:var(--text-muted); cursor:pointer;">Оптика камеры (угол, фокус, диафрагма)</summary>
+                <div class="form-grid-2" style="gap:6px; margin-top:6px;">
+                  <div>
+                    <label for="optics-focal-select" style="font-size:10.8px;">Фокус (мм)</label>
+                    <select id="optics-focal-select" style="font-size:11.5px; padding:3px 5px;">
+                      <option value="16">16 мм (сверхшир.)</option>
+                      <option value="24" selected>24 мм (интерьер)</option>
+                      <option value="35">35 мм (естеств.)</option>
+                      <option value="50">50 мм (деталь)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label for="optics-aperture-select" style="font-size:10.8px;">Диафрагма</label>
+                    <select id="optics-aperture-select" style="font-size:11.5px; padding:3px 5px;">
+                      <option value="f/1.8">f/1.8 (боке)</option>
+                      <option value="f/4" selected>f/4 (баланс)</option>
+                      <option value="f/8">f/8 (всё резко)</option>
+                    </select>
+                  </div>
+                </div>
+                <div style="margin-top:6px;">
+                  <label for="optics-fov-range" style="font-size:10.8px;">Угол обзора (FOV): <b id="optics-fov-val">66°</b></label>
+                  <input id="optics-fov-range" type="range" min="35" max="100" step="1" value="66" />
+                </div>
+                <div style="margin-top:5px;">
+                  <label for="optics-height-range" style="font-size:10.8px;">Высота глаз (Y): <b id="optics-height-val">1.45 м</b></label>
+                  <input id="optics-height-range" type="range" min="0.6" max="2.2" step="0.05" value="1.45" />
+                </div>
+                <label class="radio-pill" style="margin-top:5px; font-size:11px;">
+                  <input id="optics-verticals-lock" type="checkbox" checked />
+                  <span>Выровнять вертикали (Tilt-Shift)</span>
+                </label>
+              </details>
+            </div>
+
+            <div data-dock-group="furniture">
+            <div id="layout-item-inspector" class="card subtle-box" style="padding:10px; margin-bottom:10px;">
+              <div style="font-size:12px; color:var(--text-muted);">
+                Кликните по любому предмету мебели в 3D-комнате, чтобы двигать его, вращать или удалить.
+              </div>
+            </div>
+
+            <details class="collapsible field" open>
+              <summary>Объекты в комнате (<span id="constructor-items-count">0</span>)</summary>
+              <div id="constructor-items-list" class="saved-seeds-list" style="max-height:140px;"></div>
+            </details>
+            </div>
+
+            <div data-dock-group="render">
+            <div class="inline-row" style="flex-wrap:wrap; margin-bottom:8px;">
+              <button id="btn-rebuild-tech-scene" class="btn btn-sm" type="button" title="Пересобрать полную техническую сцену (без слепых пятен) из активного дизайна">Техсцена из дизайна</button>
+              <button id="btn-layout-save" class="btn btn-sm" type="button">Сохранить схему</button>
+              <button id="btn-layout-preview-maps" class="btn btn-sm" type="button">Карты ControlNet</button>
+            </div>
+
+            <div id="layout-maps-preview" class="form-grid-2 hidden" style="margin-bottom:10px;">
+              <div>
+                <div style="font-size:11px; color:var(--text-muted); margin-bottom:3px;">Карта глубины (Depth)</div>
+                <img id="layout-depth-preview-img" alt="Depth Preview" style="width:100%; border-radius:6px; border:1px solid var(--border);" />
+              </div>
+              <div>
+                <div style="font-size:11px; color:var(--text-muted); margin-bottom:3px;">Контуры геометрии</div>
+                <img id="layout-lines-preview-img" alt="Lines Preview" style="width:100%; border-radius:6px; border:1px solid var(--border);" />
+              </div>
+            </div>
+
+            <div class="field subtle-box" style="margin-bottom:8px;" title="Выберите стиль прямо в техсцене — перегенерировать вкладку «Комната» не требуется">
+              <div class="inline-row" style="gap:6px; align-items:center; margin-bottom:5px;">
+                <label for="scene3d-style-select" style="margin:0; font-size:11.5px; color:var(--text-muted); white-space:nowrap;">Стиль:</label>
+                <button id="btn-scene3d-style-picker" class="style-picker-trigger" type="button" aria-haspopup="listbox" style="flex:1;"></button>
+                <select id="scene3d-style-select" class="hidden" aria-hidden="true"></select>
+              </div>
+              <input id="scene3d-custom-prompt" type="text" placeholder="Уточнение стиля / свой промпт (RU/EN)..." style="font-size:11.8px; padding:5px 8px;" />
+              <div id="scene3d-style-mismatch-warn" class="style-mismatch-banner hidden" role="alert">
+                <div id="scene3d-style-mismatch-text">Обнаружено расхождение стиля с эталонным кадром текущего каталога.</div>
+                <div class="style-mismatch-actions">
+                  <button id="btn-style-mismatch-new-cat" class="btn btn-sm btn-primary" type="button">Новый каталог под стиль</button>
+                  <button id="btn-style-mismatch-unlock-ref" class="btn btn-sm" type="button">Без привязки к эталону</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="field subtle-box" style="margin-bottom:8px;">
+              <div class="inline-row" style="gap:6px; align-items:center; margin-bottom:4px;">
+                <label for="scene3d-engine-select" style="margin:0; font-size:11px; color:var(--text-muted); white-space:nowrap;">Движок:</label>
+                <select id="scene3d-engine-select" style="flex:1; padding:3px 6px; font-size:11.5px;">
+                  <option value="sd15" selected>Быстрый (SD 1.5 + IP-Adapter)</option>
+                  <option value="sdxl_turbo" class="experimental-model-opt hidden">SDXL Турбо (8 шаг. — эксперимент)</option>
+                  <option value="sdxl" class="experimental-model-opt hidden">SDXL Pro HD (24 шаг. — эксперимент)</option>
+                </select>
+              </div>
+              <div id="scene3d-sdxl-model-row" class="inline-row hidden" style="gap:6px; align-items:center;">
+                <label for="scene3d-sdxl-model-select" style="margin:0; font-size:11px; color:var(--text-muted); white-space:nowrap;">Модель:</label>
+                <select id="scene3d-sdxl-model-select" style="flex:1; padding:3px 6px; font-size:11.5px;">
+                  <option value="realvis" selected>RealVisXL V4.0</option>
+                  <option value="juggernaut">Juggernaut-XL v9</option>
+                </select>
+              </div>
+              <div id="scene3d-sdxl-model-desc" style="margin-top:3px; font-size:10.5px; color:var(--text-muted); line-height:1.3;"></div>
+            </div>
+
+            <div class="inline-row" style="gap:5px; margin-bottom:6px; align-items:center; flex-wrap:wrap;">
+              <label for="scene3d-catalog-select" style="margin:0; font-size:11px; color:var(--text-muted);">Каталог:</label>
+              <select id="scene3d-catalog-select" style="flex:1; min-width:110px; padding:3px 5px; font-size:11.2px;"></select>
+              <button id="btn-scene3d-cat-new" class="btn btn-sm" type="button" style="padding:2px 6px; font-size:11px;" title="Новый каталог">＋</button>
+              <button id="btn-scene3d-cat-rename" class="btn btn-sm" type="button" style="padding:2px 6px; font-size:11px;" title="Переименовать каталог" aria-label="Переименовать каталог"><svg class="ico" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
+              <button id="btn-scene3d-cat-delete" class="btn btn-sm btn-danger" type="button" style="padding:2px 6px; font-size:11px;" title="Удалить каталог" aria-label="Удалить каталог"><svg class="ico" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2"/></svg></button>
+            </div>
+
+            <div id="strict-consistency-box" class="subtle-box hidden" style="margin-bottom:6px; padding:6px 8px;">
+              <label class="radio-pill" style="font-size:11.3px; margin-bottom:4px;">
+                <input id="toggle-strict-consistency" type="checkbox" checked />
+                <span>Строгое соответствие эталону (IP-Adapter + палитра)</span>
+              </label>
+              <div class="inline-row" style="gap:5px; align-items:center;">
+                <label for="strict-ref-shot-select" style="margin:0; font-size:10.8px; color:var(--text-muted);">Эталон:</label>
+                <select id="strict-ref-shot-select" style="flex:1; padding:2px 5px; font-size:11px;"></select>
+              </div>
+            </div>
+
+            <div class="inline-row" style="gap:6px; margin-bottom:6px; align-items:center;" title="Способ привязки нового ракурса к эталону в галерее">
+              <label for="layout-consistency-mode" style="margin:0; font-size:11px; color:var(--text-muted); white-space:nowrap;">Привязка:</label>
+              <select id="layout-consistency-mode" style="flex:1; padding:3px 6px; font-size:11.5px;">
+                <option value="style" selected>Стилевая (IP-Adapter + Material Lock)</option>
+                <option value="warp_3d">Строгая 3D-привязка (Warp-Inpaint)</option>
+              </select>
+            </div>
+            <div class="inline-row" style="gap:6px; flex-wrap:wrap;">
+              <button id="btn-render-from-layout" class="btn btn-primary" style="flex:1 1 160px;" type="button">Отрендерить ракурс (1 кадр)
+              </button>
+              <button id="btn-render-4-corners" class="btn" style="flex:0 1 auto;" type="button" title="Сгенерировать 4 независимых снимка по углам комнаты сразу в текущий каталог">4 снимка
+              </button>
+              <button id="btn-open-layout-catalog" class="btn" style="flex:0 1 auto;" type="button" title="Открыть каталог сохранённых ракурсов, сборку коллажа и PDF">Каталог (<span id="scene3d-catalog-count">0</span>)
+              </button>
+            </div>
+
+            <details id="experimental-3d-box" class="collapsible field dashed-box" style="margin-top:8px;">
+              <summary style="font-size:12px; color:var(--text-muted); cursor:pointer;">Экспериментальные функции (360°, 3D-сцена и SDXL)</summary>
+              <div style="margin-top:8px; display:flex; flex-direction:column; gap:7px;">
+                <label class="radio-pill" style="font-size:11.3px;" title="Отображает экспериментальные движки SDXL в списке выбора моделей 3D-студии">
+                  <input id="toggle-experimental-models" type="checkbox" />
+                  <span>Показать экспериментальные модели (SDXL / Турбо)</span>
+                </label>
+                <label class="radio-pill" style="font-size:11.3px;" title="Отображает вкладки «Готовый 3D-рендер» и «360° Фотореал-тур» в верхней панели 3D-студии">
+                  <input id="toggle-experimental-3d" type="checkbox" />
+                  <span>Показать вкладки «Готовый 3D-рендер» и «360° тур»</span>
+                </label>
+                <div class="inline-row" style="gap:6px; flex-wrap:wrap;">
+                  <button id="btn-render-from-layout-full3d" class="btn btn-sm" style="flex:1 1 160px;" type="button" title="Экспериментально: генерирует 6 последовательных ракурсов по кругу и запекает объёмную 3D-сцену комнаты (.glb + UV-стены)">Полная 3D-сцена (6 ракурсов)
+                  </button>
+                  <button id="btn-render-from-layout-360" class="btn btn-sm" style="flex:1 1 155px;" type="button" title="Экспериментально: генерирует единую бесшовную 360° equirectangular-сферу">360° тур (бесшовная сфера)
+                  </button>
+                </div>
+                <div style="font-size:10.8px; color:var(--text-muted); line-height:1.35;">
+                  Эти режимы перенесены в экспериментальные (для 360° лучше <b>Pro HD (SDXL + IP-Adapter)</b>). Для надёжного результата используйте одиночный рендер ракурса выше и собирайте выбранные кадры в Каталоге/PDF.
+                </div>
+              </div>
+            </details>
+
+            <div id="layout-render-result" class="card subtle-box hidden" style="padding:10px; margin-top:10px;">
+              <div id="layout-render-auto-note" class="live-note-accent"></div>
+              <img id="layout-render-result-img" alt="Рендер по расстановке" style="width:100%; border-radius:8px; cursor:pointer; border:1px solid var(--border); margin-bottom:8px;" />
+              <div class="inline-row" style="gap:8px; flex-wrap:wrap;">
+                <button id="btn-layout-open-lightbox" class="btn btn-sm" type="button" style="flex:1 1 110px;">Во весь экран</button>
+                <button id="btn-layout-open-3d" class="btn btn-primary btn-sm hidden experimental-3d-control" type="button" style="flex:1 1 130px;">В 3D-сцену</button>
+              </div>
+              <div id="layout-gallery-box" class="hidden" style="margin-top:10px; padding-top:8px; border-top:1px solid var(--border);">
+                <div class="inline-row" style="justify-content:space-between; align-items:center; margin-bottom:6px; gap:4px; flex-wrap:wrap;">
+                  <span style="font-size:11.5px; color:var(--text-muted);">Галерея ракурсов <b id="layout-gallery-count">0</b></span>
+                  <div class="inline-row" style="gap:4px; flex-wrap:wrap;">
+                    <button id="btn-gallery-set-ref" class="btn btn-sm hidden" type="button" style="padding:2px 6px; font-size:11px;" title="Сделать этот ракурс эталоном стиля для всех следующих кадров и 360°">Эталон</button>
+                    <button id="btn-gallery-upscale" class="btn btn-sm hidden" type="button" style="padding:2px 6px; font-size:11px;" title="Увеличить детализацию выбранного кадра в 1.5 раза (тайловый Hires)">Hires 1.5×</button>
+                    <button id="btn-gallery-upscale-all" class="btn btn-sm hidden" type="button" style="padding:2px 6px; font-size:11px;" title="Апскейл всех ракурсов текущего каталога">Все Hires</button>
+                    <button id="btn-gallery-jump-cam" class="btn btn-sm hidden" type="button" style="padding:2px 6px; font-size:11px;" title="Вернуть 3D-камеру к выбранному ракурсу">К камере</button>
+                    <button id="btn-gallery-delete-shot" class="btn btn-sm btn-danger hidden" type="button" style="padding:2px 7px; font-size:11px;" title="Удалить только выбранный кадр">
+                      <svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px;"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m5 0V4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v2"/></svg>
+                      Удалить кадр
+                    </button>
+                    <button id="btn-gallery-clear" class="btn btn-sm" type="button" style="padding:2px 6px; font-size:11px;" title="Очистить всю галерею ракурсов">Очистить всё</button>
+                  </div>
+                </div>
+                <div id="layout-gallery-strip" style="display:flex; gap:6px; overflow-x:auto; padding-bottom:4px;"></div>
+              </div>
+            </div>
+            </div>
+          </aside>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 5: Анализ, Смета, 2D-чертёж и PDF -->
+      <div id="tab-reports" class="tab-panel hidden">
+        <div class="card" style="margin-bottom:14px;">
+          <div class="results-toolbar">
+            <div class="inline-row" style="gap:8px; flex-wrap:wrap;">
+              <button id="btn-run-analyze" class="btn btn-primary btn-sm" type="button">
+                <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                AI-анализ помещения
+              </button>
+              <button id="btn-refresh-floorplan" class="btn btn-sm" type="button">Обновить чертёж</button>
+              <button id="btn-export-csv" class="btn btn-sm" type="button">Смета (.csv)</button>
+              <button id="btn-download-zip-reports" class="btn btn-sm" type="button">Архив (.zip)</button>
+            </div>
+            <button id="btn-download-pdf" class="btn btn-success btn-sm" type="button">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              Собрать и скачать PDF
+            </button>
+          </div>
+        </div>
+
+        <div id="pdf-builder-card" class="card" style="margin-bottom:14px;">
+          <div class="card-title" style="flex-wrap:wrap; gap:8px;">
+            <span>
+              <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+              Состав PDF-альбома
+            </span>
+            <span id="pdf-selected-shots-badge" class="pill accent">Ракурсов в PDF: 0</span>
+          </div>
+          <div class="form-grid-2 field" style="gap:10px;">
+            <div>
+              <label for="pdf-project-title">Название проекта (для обложки)</label>
+              <input id="pdf-project-title" type="text" placeholder="Например: Дизайн-проект гостиной • Сканди" maxlength="140" />
+            </div>
+            <div>
+              <label for="pdf-designer-name">Автор / дизайнер (в штамп и колонтитул)</label>
+              <input id="pdf-designer-name" type="text" placeholder="Например: Студия / ФИО (необязательно)" maxlength="100" />
+            </div>
+          </div>
+          <div class="form-grid-2 field" style="gap:10px;">
+            <div>
+              <label for="pdf-room-override">Название помещения в PDF (если нужно уточнить)</label>
+              <input id="pdf-room-override" type="text" placeholder="Например: Спальня-лофт или Гостиная" maxlength="100" />
+            </div>
+            <div>
+              <label for="pdf-collage-template">Шаблон коллажа в PDF</label>
+              <select id="pdf-collage-template">
+                <option value="auto" selected>Авто-сетка</option>
+                <option value="hero">Главный + детали</option>
+                <option value="grid_2x2">Сетка 2×2</option>
+                <option value="grid_3x2">Сетка 3×2</option>
+                <option value="presentation">Презентационный лист</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="pdf-client-note">Комментарий / описание для титульного листа</label>
+            <textarea id="pdf-client-note" rows="2" placeholder="Краткая концепция или заметки по заказу..." maxlength="800"></textarea>
+          </div>
+          <div class="inline-row" style="flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <label for="pdf-layout-mode" style="margin:0; font-size:12px; color:var(--text-muted); font-weight:600;">Вид визуализации (взаимоисключающие):</label>
+            <select id="pdf-layout-mode" style="width:280px; padding:4px 8px; font-size:12.2px;">
+              <option value="collage_only" selected>Сводный коллаж (по умолчанию)</option>
+              <option value="cards">Отдельные карточки ракурсов</option>
+            </select>
+            <input id="pdf-inc-collage" type="checkbox" checked class="hidden" aria-hidden="true" />
+          </div>
+          <div class="inline-row" style="flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <label class="radio-pill" style="font-size:12px;">
+              <input id="pdf-inc-photo-redesign" type="checkbox" checked />
+              <span>ДО / ПОСЛЕ (по фото)</span>
+            </label>
+            <label class="radio-pill" style="font-size:12px;">
+              <input id="pdf-inc-diagnosis" type="checkbox" checked />
+              <span>Диагностика и зонирование</span>
+            </label>
+            <label class="radio-pill" style="font-size:12px;">
+              <input id="pdf-inc-palette" type="checkbox" checked />
+              <span>Палитра и материалы (%)</span>
+            </label>
+            <label class="radio-pill" style="font-size:12px;">
+              <input id="pdf-inc-floorplan" type="checkbox" checked />
+              <span>2D-чертёж</span>
+            </label>
+            <label class="radio-pill" style="font-size:12px;">
+              <input id="pdf-inc-estimate" type="checkbox" checked />
+              <span>Спецификация и смета</span>
+            </label>
+          </div>
+          <details id="pdf-texts-editor" class="collapsible subtle-box" style="margin-bottom:10px;">
+            <summary style="font-size:12.2px; cursor:pointer;">Редактировать тексты разделов PDF (диагностика, зонирование, материалы, свет)</summary>
+            <div style="margin-top:8px; display:flex; flex-direction:column; gap:8px;">
+              <div class="form-grid-2" style="gap:8px;">
+                <div>
+                  <label for="pdf-edit-diagnosis" style="font-size:11.2px;">Диагностика помещения</label>
+                  <textarea id="pdf-edit-diagnosis" rows="3" placeholder="Оставьте пустым, чтобы использовать текст AI-анализа..." maxlength="2000"></textarea>
+                </div>
+                <div>
+                  <label for="pdf-edit-materials" style="font-size:11.2px;">Отделка и материалы</label>
+                  <textarea id="pdf-edit-materials" rows="3" placeholder="Оставьте пустым, чтобы использовать подбор AI..." maxlength="2000"></textarea>
+                </div>
+              </div>
+              <div class="form-grid-2" style="gap:8px;">
+                <div>
+                  <label for="pdf-edit-zoning" style="font-size:11.2px;">План зонирования (по пункту на строке)</label>
+                  <textarea id="pdf-edit-zoning" rows="3" placeholder="Каждый пункт с новой строки..."></textarea>
+                </div>
+                <div>
+                  <label for="pdf-edit-lighting" style="font-size:11.2px;">Сценарии освещения (по пункту на строке)</label>
+                  <textarea id="pdf-edit-lighting" rows="3" placeholder="Каждый сценарий с новой строки..."></textarea>
+                </div>
+              </div>
+              <div class="inline-row" style="justify-content:flex-end;">
+                <button id="btn-pdf-reset-texts" class="btn btn-sm" type="button">Заполнить из AI-анализа</button>
+              </div>
+            </div>
+          </details>
+          <div style="font-size:12px; color:var(--text-muted); font-weight:600; margin-bottom:6px;">
+            Выберите ракурсы из каталога расстановки для PDF (и отметьте обложку):
+          </div>
+          <div id="pdf-shots-picker" class="pdf-picker-grid">
+            <div style="font-size:12px; color:var(--text-muted);">Пока нет сохранённых ракурсов по 3D-расстановке. Отрендерите их во вкладке «4. 3D-студия».</div>
+          </div>
+        </div>
+
+        <div class="reports-grid">
+          <div class="card">
+              <h2 class="card-title">
+                <span>
+                  <svg class="ico" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
+                  Архитектурный план и смета
+                </span>
+              </h2>
+              <div id="analyze-result-box" style="color:var(--text-muted); margin-bottom:12px;">
+                Нажмите «AI-анализ помещения», чтобы получить рекомендации и цветовую карту, или выберите готовый вариант после генерации.
+              </div>
+              <div id="estimate-editor-toolbar" class="inline-row" style="flex-wrap:wrap; justify-content:space-between; gap:6px; margin-bottom:8px;">
+                <span id="estimate-total-pill" class="pill accent">Итого: —</span>
+                <div class="inline-row" style="flex-wrap:wrap; gap:6px;">
+                  <button id="btn-est-add-row" class="btn btn-sm" type="button">+ Добавить позицию</button>
+                  <button id="btn-est-save" class="btn btn-primary btn-sm" type="button">Сохранить смету</button>
+                  <button id="btn-est-reset" class="btn btn-sm" type="button" title="Вернуть авторасчёт по живой техсцене">Сбросить по техсцене</button>
+                </div>
+              </div>
+              <div id="estimate-result-box"></div>
+            </div>
+
+            <div class="card">
+              <h2 class="card-title">
+                <span>
+                  <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M9 21V9"/></svg>
+                  2D-чертёж планировки
+                </span>
+              </h2>
+            <div style="text-align:center;">
+              <img id="floorplan-img" class="floorplan-preview hidden" alt="2D план помещения" />
+              <div id="floorplan-empty" style="color:var(--text-muted); padding:20px;">
+                Чертёж появится после обновления или генерации варианта.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+    </div>
+  </div>
+
+  <!-- Модальное окно памятки по съёмке -->
+  <div id="guide-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="card-title">
+        <span>Как правильно снять фото и видео для точного 3D-рендера</span>
+        <button id="btn-close-guide" class="btn btn-sm" type="button">Закрыть</button>
+      </div>
+      <div id="guide-svg-host" style="margin-bottom:12px;"></div>
+      <div id="guide-tips-host"></div>
+    </div>
+  </div>
+
+  <!-- Модальный лайтбокс со шторкой ДО / ПОСЛЕ и скачиванием -->
+  <div id="lightbox-modal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="card-title" style="flex-wrap:wrap; gap:8px;">
+        <span id="lightbox-caption">Просмотр рендера</span>
+        <div class="inline-row" style="flex-wrap:wrap;">
+          <button id="lightbox-toggle-before" class="btn btn-sm" type="button">Режим: ПОСЛЕ</button>
+          <button id="lightbox-split-btn" class="btn btn-sm" type="button">◧ Шторка ДО/ПОСЛЕ</button>
+          <button id="lightbox-download-btn" class="btn btn-primary btn-sm" type="button">Скачать</button>
+          <label style="font-size:12px; color:var(--text-muted);">
+            Зум: <input id="lightbox-zoom-range" type="range" min="1" max="2.5" step="0.1" value="1" style="width:90px;" />
+          </label>
+          <button id="btn-close-lightbox" class="btn btn-sm" type="button">Закрыть</button>
+        </div>
+      </div>
+      <div class="lightbox-img-stage">
+        <div id="lightbox-ba-stage" class="ba-stage">
+          <img id="lightbox-img" alt="Увеличенный рендер" />
+          <div id="lightbox-before-wrap" class="ba-before-wrap hidden" style="clip-path: inset(0 50% 0 0);">
+            <img id="lightbox-before-img" alt="Исходник ДО" />
+          </div>
+          <div id="lightbox-ba-divider" class="ba-divider hidden" style="left:50%;">
+            <div class="ba-knob">◄►</div>
+          </div>
+          <span id="lightbox-tag-before" class="ba-tag left hidden">ДО</span>
+          <span id="lightbox-tag-after" class="ba-tag right hidden">ПОСЛЕ</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно встроенной умной съёмки 360° -->
+  <div id="camera-guide-modal" class="modal-backdrop hidden">
+    <div class="cam-modal-card">
+      <div class="card-title" style="margin-bottom:0; flex-wrap:wrap; gap:6px;">
+        <div class="inline-row" style="flex-wrap:wrap; gap:6px;">
+          <div class="seg-bar" style="padding:2px;">
+            <button id="cam-mode-photos" class="seg-btn active" type="button">Серия фото</button>
+            <button id="cam-mode-video" class="seg-btn" type="button">Видео 360° (20–25с)</button>
+          </div>
+          <div class="seg-bar" style="padding:2px;" title="Для маленьких комнат удобнее снимать вертикально">
+            <button id="cam-orient-portrait" class="seg-btn active" type="button">Вертикально (8+ кадр.)</button>
+            <button id="cam-orient-landscape" class="seg-btn" type="button">Горизонтально (6 кадр.)</button>
+          </div>
+        </div>
+        <button id="btn-close-guided-cam" class="btn btn-sm" type="button">Закрыть</button>
+      </div>
+
+      <div id="cam-viewport" class="cam-viewport">
+        <video id="guided-cam-video" autoplay playsinline muted></video>
+        <img id="guided-cam-ghost" class="guided-cam-ghost hidden" alt="Нахлёст с прошлым фото" />
+        <div id="cam-level-bar" class="cam-level-guide"></div>
+
+        <div class="cam-hud-top">
+          <span id="cam-yaw-pill" class="cam-hud-pill">Поворот: 0° • Кадр 1/8</span>
+          <span id="cam-quality-pill" class="cam-hud-pill ok">Свет и резкость: OK</span>
+          <span id="cam-hint-pill" class="cam-hud-pill">Встаньте в центр комнаты и сделайте первый кадр</span>
+        </div>
+
+        <div id="cam-sectors-row" class="cam-sectors-row"></div>
+
+        <div id="cam-fallback-box" class="stage-busy-overlay hidden">
+          <div class="stage-busy-card">
+            <div id="cam-fallback-msg" class="stage-busy-title">Камера недоступна в этом окне</div>
+            <div class="stage-busy-sub">На телефоне откройте через Android-приложение или воспользуйтесь системной камерой:</div>
+            <label class="btn btn-primary btn-sm" style="cursor:pointer;">
+              Открыть системную камеру
+              <input id="photo-camera-fallback-input" type="file" accept="image/*" capture="environment" class="hidden" />
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div class="inline-row" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <div id="cam-shots-strip" class="cam-shots-strip" style="flex:1 1 200px;">
+          <span style="font-size:11.5px; color:var(--text-muted);">Совмещайте левый полупрозрачный край с предыдущим снимком (~25% нахлёст)</span>
+        </div>
+        <div class="inline-row" style="gap:8px; flex-shrink:0;">
+          <button id="btn-cam-undo-shot" class="btn btn-sm" type="button" disabled>Убрать посл.</button>
+          <button id="btn-cam-shutter" class="cam-shutter-btn" type="button" title="Сделать снимок / Начать запись"></button>
+          <button id="btn-cam-commit" class="btn btn-success btn-sm" type="button" disabled>Загрузить (0)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-over Drawer журнала операций и экспорта логов (.zip) -->
+  <div id="logs-modal" class="modal-backdrop as-drawer drawer-wide hidden">
+    <div class="modal-card drawer-card" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="drawer-handle" aria-hidden="true"></div>
+      <div class="card-title" style="margin-bottom:0; flex-wrap:wrap; gap:8px;">
+        <span>Журнал операций и диагностика</span>
+        <div class="inline-row" style="gap:6px; flex-wrap:wrap;">
+          <label class="radio-pill" style="font-size:12px;">
+            <input id="logs-only-errors" type="checkbox" />
+            <span>Только ошибки</span>
+          </label>
+          <button id="btn-logs-refresh" class="btn btn-sm" type="button">Обновить</button>
+          <button id="btn-logs-clear" class="btn btn-sm" type="button">Очистить</button>
+          <button id="btn-logs-export-zip" class="btn btn-primary btn-sm" type="button">Упаковать в логи (.zip)</button>
+          <button id="btn-close-logs" class="btn btn-sm" type="button" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+        </div>
+      </div>
+      <div id="logs-gpu-summary" class="subtle-box" style="font-size:12px; color:var(--text-muted);">
+        Загрузка состояния системы...
+      </div>
+      <div id="logs-list" class="log-console">
+      </div>
+    </div>
+  </div>
+
+  <!-- Slide-over Drawer сохранённых проектов на диске -->
+  <div id="projects-modal" class="modal-backdrop as-drawer hidden">
+    <div class="modal-card drawer-card" style="display:flex; flex-direction:column; gap:10px;">
+      <div class="drawer-handle" aria-hidden="true"></div>
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Проекты на диске</span>
+        <button id="btn-close-projects-modal" class="btn btn-sm" type="button" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="inline-row" style="gap:8px; flex-wrap:wrap;">
+        <input id="save-project-title-input" type="text" placeholder="Название проекта для сохранения..." style="flex:1 1 220px;" maxlength="120" />
+        <button id="btn-confirm-save-project" class="btn btn-primary btn-sm" type="button">Сохранить текущий</button>
+      </div>
+      <div id="saved-projects-status" style="font-size:11.8px; color:var(--text-muted);">
+        Проекты сохраняются в папку <code>saved_projects/</code> и доступны после перезапуска приложения.
+      </div>
+      <div id="saved-projects-list" style="flex:1 1 auto; overflow-y:auto; max-height:52vh; display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+  </div>
+
+  <!-- Slide-over Drawer сборки коллажа из ракурсов каталога -->
+  <div id="collage-modal" class="modal-backdrop as-drawer drawer-wide hidden">
+    <div class="modal-card drawer-card" style="display:flex; flex-direction:column; gap:10px; overflow-y:auto;">
+      <div class="drawer-handle" aria-hidden="true"></div>
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Сборка коллажа из ракурсов расстановки</span>
+        <button id="btn-close-collage-modal" class="btn btn-sm" type="button" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="form-grid-2" style="gap:10px;">
+        <div>
+          <label for="collage-title-input">Заголовок коллажа (опционально)</label>
+          <input id="collage-title-input" type="text" placeholder="Например: Гостиная • Скандинавский" maxlength="120" />
+        </div>
+        <div class="inline-row" style="gap:8px; align-items:flex-end;">
+          <div style="flex:1;">
+            <label for="collage-template-select">Шаблон сетки</label>
+            <select id="collage-template-select">
+              <option value="auto" selected>Авто-сетка</option>
+              <option value="hero">Главный + детали</option>
+              <option value="grid_2x2">Сетка 2×2</option>
+              <option value="grid_3x2">Сетка 3×2</option>
+              <option value="presentation">Презентационный лист</option>
+            </select>
+          </div>
+          <div style="width:120px;">
+            <label for="collage-theme-select">Фон</label>
+            <select id="collage-theme-select">
+              <option value="light" selected>Светлый</option>
+              <option value="dark">Тёмный</option>
+            </select>
+          </div>
+        </div>
+      </div>
+      <div class="inline-row" style="flex-wrap:wrap; gap:8px;">
+        <label class="radio-pill" style="font-size:12px;">
+          <input id="collage-show-labels" type="checkbox" checked />
+          <span>Подписи ракурсов</span>
+        </label>
+        <label class="radio-pill" style="font-size:12px;">
+          <input id="collage-inc-floorplan" type="checkbox" checked />
+          <span>Добавить 2D-чертёж (для презентации)</span>
+        </label>
+        <label class="radio-pill" style="font-size:12px;">
+          <input id="collage-inc-palette" type="checkbox" checked />
+          <span>Цветовая палитра</span>
+        </label>
+        <button id="btn-run-build-collage" class="btn btn-primary btn-sm" style="margin-left:auto;" type="button">Собрать коллаж</button>
+      </div>
+      <div id="collage-shots-selector" class="pdf-picker-grid" style="max-height:150px; overflow-y:auto;"></div>
+      <div id="collage-preview-box" class="hidden collage-preview-box">
+        <img id="collage-preview-img" alt="Готовый коллаж" style="max-width:100%; max-height:380px; border-radius:6px;" />
+        <div class="inline-row" style="justify-content:center; gap:8px; margin-top:8px;">
+          <button id="btn-download-collage" class="btn btn-primary btn-sm" type="button">Скачать PNG</button>
+          <span id="collage-meta-badge" class="pill ok"></span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно 2D-редактора вершин сложного контура комнаты -->
+  <div id="polygon-editor-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="width:min(680px, 94vw); display:flex; flex-direction:column; gap:10px;">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Редактор контура комнаты (2D)</span>
+        <button id="btn-close-polygon-editor" class="btn btn-sm" type="button" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div style="font-size:12px; color:var(--text-muted);">
+        Перетаскивайте вершины мышью. Клик по линии стены добавляет новую точку; правый клик по вершине удаляет её (мин. 3 точки).
+      </div>
+      <canvas id="polygon-editor-canvas" width="620" height="400" class="polygon-canvas"></canvas>
+      <div class="inline-row" style="justify-content:space-between; flex-wrap:wrap; gap:8px;">
+        <span id="polygon-editor-area" class="pill accent">Площадь: — м²</span>
+        <div class="inline-row" style="gap:6px;">
+          <button id="btn-poly-reset-rect" class="btn btn-sm" type="button">Сбросить в прямоугольник</button>
+          <button id="btn-poly-apply" class="btn btn-primary btn-sm" type="button">Применить контур</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Модальное окно выбора места сохранения -->
+  <div id="save-destination-modal" class="modal-backdrop hidden">
+    <div class="modal-card" style="width:min(480px, 94vw); display:flex; flex-direction:column; gap:10px;">
+      <div class="card-title" style="margin-bottom:0;">
+        <span>Куда сохранить результат?</span>
+        <button id="btn-close-save-dest" class="btn btn-sm" type="button" aria-label="Закрыть"><svg class="ico" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div id="save-dest-desc" style="font-size:12.5px; color:var(--text-muted); line-height:1.4;">
+        Выберите способ сохранения файла.
+      </div>
+      <div class="subtle-box" style="font-size:11.5px; color:var(--text-muted);">
+        Корневая папка проекта: <code id="save-dest-root-path">Project_Results/</code>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:7px;">
+        <button id="btn-save-dest-root" class="btn btn-primary" type="button">В корневую папку проекта (Project_Results/)</button>
+        <button id="btn-save-dest-pick" class="btn" type="button">Выбрать свою папку…</button>
+        <button id="btn-save-dest-browser" class="btn" type="button">Скачать через браузер</button>
+      </div>
+      <label class="radio-pill" style="font-size:11.5px;">
+        <input id="save-remember-choice" type="checkbox" />
+        <span>Запомнить выбор на эту сессию</span>
+      </label>
+      <div id="save-dest-result" class="hidden save-result-ok">
+        <span id="save-dest-result-text"></span>
+        <button id="btn-save-dest-open-folder" class="btn btn-sm" type="button">Открыть папку</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Command Palette (Ctrl+K) -->
+  <div id="command-palette-modal" class="cmdk-backdrop hidden" role="dialog" aria-modal="true" aria-label="Поиск команд">
+    <div class="cmdk-dialog">
+      <div class="cmdk-input-row">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="command-palette-input" type="text" placeholder="Команда, вкладка, стиль или предмет мебели…" autocomplete="off" />
+        <kbd class="ui-kbd">Esc</kbd>
+      </div>
+      <div id="command-palette-list" class="cmdk-list"></div>
+      <div class="cmdk-foot">
+        <span><kbd class="ui-kbd">↑↓</kbd> выбор</span>
+        <span><kbd class="ui-kbd">Enter</kbd> выполнить</span>
+        <span><kbd class="ui-kbd">Ctrl K</kbd> открыть</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Единое контекстное меню (ПКМ) -->
+  <div id="studio-context-menu" class="ui-ctx-menu hidden" role="menu"></div>
+
+  <div id="toast-container" class="toast-container"></div>
+  <script src="ui-kit.js"></script>
+  <script src="scene3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

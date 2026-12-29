@@ -1,0 +1,29 @@
+cff-version: 1.2.0
+title: "ProjectDesign Studio"
+message: "If you reference ProjectDesign Studio, please cite it using the metadata below."
+type: software
+version: "2.1.0"
+date-released: "2026-12-29"
+license: MIT
+repository-code: "https://github.com/Treon96/ProjectDesign-Studio"
+url: "https://github.com/Treon96/ProjectDesign-Studio"
+authors:
+  - alias: "Treon96"
+    email: "echaki2216@gmail.com"
+    website: "https://github.com/Treon96"
+abstract: >-
+  Local AI interior design studio combining Stable Diffusion 1.5 (with dual
+  ControlNet and IP-Adapter Plus), Three.js interactive 3D layout planning with
+  54 procedural GLB models, LaMa mask-based editing, inline Before/After
+  comparisons, 2D architectural floorplan generation, and editable PDF albums
+  packaged for Windows and Android.
+keywords:
+  - ai-interior-design
+  - stable-diffusion
+  - controlnet
+  - threejs
+  - fastapi
+  - pywebview
+  - capacitor
+  - windows
+  - android

@@ -1,0 +1,35 @@
+# UTF-8
+#
+# Windows PE version resource for ProjectDesignApp.exe
+VSVersionInfo(
+  ffi=FixedFileInfo(
+    filevers=(2, 1, 0, 0),
+    prodvers=(2, 1, 0, 0),
+    mask=0x3f,
+    flags=0x0,
+    OS=0x40004,
+    fileType=0x1,
+    subtype=0x0,
+    date=(0, 0),
+  ),
+  kids=[
+    StringFileInfo(
+      [
+        StringTable(
+          "040904B0",
+          [
+            StringStruct("CompanyName", "Treon96"),
+            StringStruct("FileDescription", "ProjectDesign Studio — AI Interior Design Desktop Application"),
+            StringStruct("FileVersion", "2.1.0.0"),
+            StringStruct("InternalName", "ProjectDesignApp"),
+            StringStruct("LegalCopyright", "Copyright (c) 2026 Treon96 <echaki2216@gmail.com>"),
+            StringStruct("OriginalFilename", "ProjectDesignApp.exe"),
+            StringStruct("ProductName", "ProjectDesign Studio"),
+            StringStruct("ProductVersion", "2.1.0"),
+          ],
+        )
+      ]
+    ),
+    VarFileInfo([VarStruct("Translation", [1033, 1200])]),
+  ],
+)

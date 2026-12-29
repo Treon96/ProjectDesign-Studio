@@ -1,0 +1,79 @@
+.env
+__pycache__/
+*.pyc
+*.pyo
+
+# --- Virtual envs ---
+.venv/
+venv/
+env/
+
+# --- Outputs / logs ---
+outputs/
+*.log
+logs/
+*.tmp
+
+# --- PyInstaller & Installer build artifacts ---
+dist/
+build/
+dist_installer/
+*.spec.bak
+*.pkg
+
+# --- App runtime & mobile build artifacts ---
+runtime_media/
+saved_projects/
+Project_Results/
+node_modules/
+ProjectDesign App/android/android/.gradle/
+ProjectDesign App/android/android/app/build/
+ProjectDesign App/android/android/build/
+ProjectDesign App/android/android/.cxx/
+*.apk
+*.aab
+
+# --- Heavy model weights (diffusion / SD checkpoints) ---
+models/
+!modules/tsr/models/
+!modules/tsr/models/*/
+!modules/tsr/models/**/*.py
+!ProjectDesign App/frontend/models/
+!ProjectDesign App/frontend/models/*.glb
+checkpoints/
+weights/
+loras/
+vae/
+embeddings/
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.bin
+*.gguf
+
+# --- Local personal media / docs / release staging ---
+Test Media/
+photo_*.jpg
+*.docx
+~$*
+ProjectDesign_GitHub_Release/
+ProjectDisign_GitHub_Release/
+Release_Binaries/
+
+# --- Local project snapshots / backups ---
+BACKUP_*/
+
+# --- Tooling caches ---
+.pytest_cache/
+.streamlit/
+.continue/
+
+# --- OS / editor junk ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+

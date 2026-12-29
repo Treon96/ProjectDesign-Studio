@@ -1,0 +1,19 @@
+{
+  "name": "projectdesign-android",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Android Capacitor wrapper for ProjectDesign App",
+  "scripts": {
+    "cap:init": "npx cap add android",
+    "cap:sync": "npx cap sync android",
+    "cap:open": "npx cap open android",
+    "apk:debug": "cd android && gradlew.bat assembleDebug"
+  },
+  "dependencies": {
+    "@capacitor/core": "^6.1.2"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^6.1.2",
+    "@capacitor/cli": "^6.1.2"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "appId": "com.projectdesign.app",
+  "appName": "ProjectDesign Studio",
+  "webDir": "../frontend",
+  "server": {
+    "cleartext": true,
+    "androidScheme": "http"
+  }
+}

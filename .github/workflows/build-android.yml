@@ -1,0 +1,60 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    paths:
+      - "ProjectDesign App/frontend/**"
+      - "ProjectDesign App/android/**"
+      - ".github/workflows/build-android.yml"
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: "ProjectDesign App/android"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 34 platform & build-tools
+        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install Capacitor dependencies
+        run: npm ci || npm install
+
+      - name: Sync web assets to Android project
+        run: npx cap sync android
+
+      - name: Build Debug APK
+        working-directory: "ProjectDesign App/android/android"
+        run: |
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename APK artifact
+        working-directory: "ProjectDesign App/android/android/app/build/outputs/apk/debug"
+        run: cp app-debug.apk ProjectDesignApp-debug.apk
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectDesignApp-debug-apk
+          path: "ProjectDesign App/android/android/app/build/outputs/apk/debug/ProjectDesignApp-debug.apk"

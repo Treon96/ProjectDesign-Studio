@@ -1,0 +1,814 @@
+/* ProjectDesign Studio — Motion System & Modern UI Primitives (Path 1, offline) */
+
+:root {
+  --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Smooth theme cross-fade */
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: background-color 0.22s ease, border-color 0.22s ease, color 0.18s ease, box-shadow 0.22s ease !important;
+}
+
+/* Keyframes */
+@keyframes uiTabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiCardPop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiFloatIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes uiBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes uiDrawerInRight {
+  from {
+    opacity: 0.6;
+    transform: translateX(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes uiDrawerInBottom {
+  from {
+    opacity: 0.6;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes uiToastIn {
+  from {
+    opacity: 0;
+    transform: translateX(24px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes uiToastOut {
+  from {
+    opacity: 1;
+    transform: translateX(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(20px) scale(0.96);
+  }
+}
+
+@keyframes uiToastProgress {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+/* Sliding Tab Indicator */
+.tabs-bar {
+  position: relative;
+}
+
+.tabs-bar .tab-btn {
+  position: relative;
+  z-index: 2;
+}
+
+.tabs-bar .tab-btn.active {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.tab-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 13px;
+  background: var(--accent-soft);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 0 22px -6px rgba(var(--accent-rgb), 0.7), var(--spec-highlight);
+  z-index: 1;
+  pointer-events: none;
+  transition: transform 0.28s var(--ease-spring), width 0.28s var(--ease-spring), height 0.28s var(--ease-spring), opacity 0.16s ease;
+}
+
+@media (max-width: 768px) {
+  .tab-indicator {
+    top: 6px;
+    bottom: 6px;
+    border-radius: 11px;
+  }
+}
+
+.tab-panel.tab-enter {
+  animation: uiTabEnter 0.28s var(--ease-spring) both;
+}
+
+/* Staggered card reveals & tactile hover */
+.style-card,
+.catalog-card {
+  transition: transform 0.18s var(--ease-spring), border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.18s ease;
+}
+
+.style-card.ui-reveal,
+.catalog-card.ui-reveal {
+  animation: uiCardPop 0.3s var(--ease-spring) both;
+  animation-delay: calc(min(var(--stagger-i, 0), 12) * 24ms);
+}
+
+.style-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.catalog-card:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow-sm);
+}
+
+.palette-share-seg {
+  transition: filter 0.15s ease, transform 0.18s var(--ease-spring);
+}
+
+.palette-share-seg:hover {
+  filter: brightness(1.08);
+}
+
+.btn {
+  transition: transform 0.14s var(--ease-spring), background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.popover:not(.hidden) {
+  animation: uiFloatIn 0.2s var(--ease-spring) both;
+  transform-origin: top right;
+}
+
+.modal-backdrop:not(.hidden) {
+  animation: uiBackdropIn 0.18s ease both;
+}
+
+.modal-backdrop:not(.hidden) > .modal-card:not(.drawer-card):not(.cmdk-dialog) {
+  animation: uiFloatIn 0.24s var(--ease-spring) both;
+}
+
+/* Slide-over Drawers (Right panel on desktop, Bottom Sheet on mobile) */
+.modal-backdrop.as-drawer {
+  justify-content: flex-end;
+  align-items: stretch;
+  padding: 0;
+}
+
+.modal-backdrop.as-drawer > .drawer-card {
+  width: min(560px, 94vw);
+  max-width: min(560px, 94vw);
+  height: 100vh;
+  max-height: 100vh;
+  border-radius: 16px 0 0 16px;
+  border-top: none;
+  border-right: none;
+  border-bottom: none;
+  border-left: 1px solid var(--border-strong);
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: -16px 0 44px rgba(0, 0, 0, 0.36);
+}
+
+.modal-backdrop.as-drawer.drawer-wide > .drawer-card {
+  width: min(860px, 95vw);
+  max-width: min(860px, 95vw);
+}
+
+.modal-backdrop.as-drawer:not(.hidden) > .drawer-card {
+  animation: uiDrawerInRight 0.32s var(--ease-spring) both;
+}
+
+.drawer-handle {
+  display: none;
+  width: 40px;
+  height: 4px;
+  border-radius: 999px;
+  background: var(--border-strong);
+  margin: -4px auto 4px;
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .modal-backdrop.as-drawer {
+    justify-content: flex-end;
+    align-items: flex-end;
+    flex-direction: column;
+  }
+
+  .modal-backdrop.as-drawer > .drawer-card,
+  .modal-backdrop.as-drawer.drawer-wide > .drawer-card {
+    width: 100vw;
+    max-width: 100vw;
+    height: auto;
+    max-height: 88vh;
+    border-radius: 18px 18px 0 0;
+    border-left: none;
+    border-bottom: none;
+    border-right: none;
+    border-top: 1px solid var(--border-strong);
+    box-shadow: 0 -16px 40px rgba(0, 0, 0, 0.42);
+  }
+
+  .modal-backdrop.as-drawer:not(.hidden) > .drawer-card {
+    animation: uiDrawerInBottom 0.3s var(--ease-spring) both;
+  }
+
+  .drawer-handle {
+    display: block;
+  }
+}
+
+/* Topbar Quick Search & Theme Toggle */
+.cmdk-trigger-btn {
+  gap: 8px;
+  color: var(--text-muted);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  padding: 5px 9px;
+  font-weight: 500;
+}
+
+.cmdk-trigger-btn:hover:not(:disabled) {
+  color: var(--text);
+  background: var(--bg-hover);
+  border-color: var(--border-strong);
+}
+
+.ui-kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.4;
+  border-radius: 5px;
+  color: var(--text-muted);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border);
+}
+
+@media (max-width: 1320px) {
+  .cmdk-trigger-label,
+  .cmdk-trigger-btn .ui-kbd {
+    display: none;
+  }
+}
+
+.theme-toggle-btn {
+  width: 32px;
+  height: 30px;
+  padding: 0;
+}
+
+/* Command Palette (Ctrl+K) */
+.cmdk-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 140;
+  background: rgba(10, 12, 14, 0.58);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding: 10vh 16px 24px;
+  animation: uiBackdropIn 0.16s ease both;
+}
+
+.cmdk-dialog {
+  width: min(580px, 96vw);
+  max-height: 74vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 16px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+  animation: uiFloatIn 0.22s var(--ease-spring) both;
+}
+
+.cmdk-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+
+.cmdk-input-row input {
+  flex: 1;
+  border: none !important;
+  box-shadow: none !important;
+  background: transparent !important;
+  font-size: 14.5px;
+  padding: 2px 0;
+  color: var(--text);
+}
+
+.cmdk-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cmdk-group-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  padding: 8px 10px 4px;
+}
+
+.cmdk-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 500;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.cmdk-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+.cmdk-item-left span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cmdk-item.active,
+.cmdk-item:hover {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-strong);
+}
+
+.cmdk-empty {
+  padding: 22px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+
+.cmdk-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-subtle);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+/* Smart Tooltips (Floating UI-style collision aware) */
+.ui-tooltip {
+  position: fixed;
+  z-index: 180;
+  pointer-events: none;
+  max-width: 280px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #1C2126;
+  color: #F2F0EA;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.36);
+  font-size: 11.8px;
+  line-height: 1.38;
+  font-weight: 500;
+  animation: uiFloatIn 0.14s var(--ease-spring) both;
+}
+
+.ui-tooltip.hidden {
+  display: none !important;
+}
+
+/* Context Menu (RMB / long-press) */
+.ui-ctx-menu {
+  position: fixed;
+  z-index: 170;
+  min-width: 205px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.42);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: uiFloatIn 0.16s var(--ease-spring) both;
+}
+
+.ui-ctx-menu.hidden {
+  display: none !important;
+}
+
+.ui-ctx-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 12.6px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.ui-ctx-item-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ui-ctx-item:hover {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+}
+
+.ui-ctx-item.danger {
+  color: var(--danger);
+}
+
+.ui-ctx-item.danger:hover {
+  background: var(--danger-bg);
+  color: var(--danger);
+}
+
+.ui-ctx-sep {
+  height: 1px;
+  background: var(--border);
+  margin: 4px 6px;
+}
+
+/* Custom Style Swatch Picker Popover (3D Studio) */
+.style-picker-trigger {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-input);
+  color: var(--text);
+  font-size: 12.2px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.style-picker-trigger:hover {
+  border-color: var(--border-strong);
+  background: var(--bg-hover);
+}
+
+.style-picker-trigger-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.style-picker-trigger-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.style-picker-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.style-picker-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  display: block;
+}
+
+.style-picker-popover {
+  position: fixed;
+  z-index: 165;
+  width: min(320px, 92vw);
+  max-height: 390px;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-card);
+  border: 1px solid var(--border-strong);
+  border-radius: 13px;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+  animation: uiFloatIn 0.18s var(--ease-spring) both;
+}
+
+.style-picker-popover.hidden {
+  display: none !important;
+}
+
+.style-picker-search {
+  padding: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.style-picker-list {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.style-picker-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 9px;
+  border-radius: 9px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.style-picker-option:hover {
+  background: var(--bg-hover);
+}
+
+.style-picker-option.selected {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--accent-strong);
+}
+
+.style-picker-option-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.style-picker-option-name {
+  font-size: 12.4px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.style-picker-option-desc {
+  font-size: 10.6px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 3D Studio Dock Mini-Tabs */
+.dock-mini-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  margin-bottom: 9px;
+}
+
+.dock-mini-tab {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 11.4px;
+  font-weight: 600;
+  padding: 5px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.dock-mini-tab:hover {
+  color: var(--text);
+}
+
+.dock-mini-tab.active {
+  background: var(--bg-card);
+  border-color: var(--border-strong);
+  color: var(--accent-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.dock-group-hidden {
+  display: none !important;
+}
+
+/* Upgraded Toasts with Icon + Progress Bar */
+.toast {
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  cursor: pointer;
+  animation: uiToastIn 0.26s var(--ease-spring) both;
+}
+
+.toast.toast-exit {
+  animation: uiToastOut 0.2s ease both;
+}
+
+.toast-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.toast-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.38;
+}
+
+.toast-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2.5px;
+  background: currentColor;
+  opacity: 0.35;
+  transform-origin: left center;
+  animation: uiToastProgress var(--toast-ms, 3800ms) linear forwards;
+}
+
+/* Estimate table row subtle hover */
+.est-editor-table tbody tr {
+  transition: background-color 0.12s ease;
+}
+
+.est-editor-table tbody tr:hover {
+  background: var(--bg-hover);
+}
+
+/* Accent Segmented Switcher & Rail Counters */
+.accent-seg-row {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  gap: 2px;
+}
+
+.accent-seg-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  border-radius: 7px;
+  padding: 4px 9px;
+  font-size: 11.8px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.16s var(--ease-spring);
+}
+
+.accent-seg-btn:hover {
+  color: var(--text);
+}
+
+.accent-seg-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--border-strong);
+  color: var(--text);
+  box-shadow: var(--spec-highlight);
+}
+
+.accent-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  flex-shrink: 0;
+}
+
+.accent-dot.emerald {
+  background: #6CC49B;
+}
+
+.accent-dot.amber {
+  background: #E8B86D;
+}
+
+.hidden {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
